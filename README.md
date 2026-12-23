@@ -70,6 +70,10 @@ python evaluate.py results/experiment_001                     # rebuild reports,
 python evaluate.py results/experiment_001 --aliases more.csv  # settle unresolved subjects
 ```
 
+Live progress counts images, not requests. With wrong labels added, an image is asked about
+several times and counts as done after its last answer. The time per image covers all of these
+requests, as in the report. With `--strategy both`, each strategy is counted separately.
+
 ## Input
 
 **Directory:** one subdirectory per class, with JPEG, PNG or WebP files. The directory name is
@@ -84,7 +88,7 @@ the expected label, unless `--class-map` supplies a better one.
 | `--confusing-pairs` | two class names per line, no header | Similar classes, tested as separate hard negatives |
 | `--aliases` | `alias,label` with header | Synonyms for independently named subjects |
 
-Examples are in `examples/`.
+Examples are in `examples/`. Semicolons work as separators too, as spreadsheet apps often write them.
 
 ## Strategies
 

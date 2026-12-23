@@ -243,6 +243,37 @@ def test_time_limit_stops_cleanly(experiment):
     assert client.calls == []
 
 
+def progress_lines(tasks, seconds, monkeypatch, capsys):
+    """Every progress line of a run in which each request takes the given time of its strategy."""
+    clock = [100.0]
+    monkeypatch.setattr(bm.time, "perf_counter", lambda: clock[0])
+    monkeypatch.setattr(bm.sys.stdout, "isatty", lambda: True, raising=False)
+    progress = bm.Progress(tasks, "fake:1b")
+    for task in tasks:
+        clock[0] += seconds[task.strategy]
+        progress.update(task)
+    return capsys.readouterr().out.replace("\033[K", "").strip().split("\r")
+
+
+def test_progress_is_shown_per_image(monkeypatch, capsys):
+    tasks = [bm.Task("direct", f"{n}.png", f"hash{n}", "apple") for n in range(4)]
+    lines = progress_lines(tasks, {"direct": 2}, monkeypatch, capsys)
+    assert lines[0] == "[1/4] fake:1b  2.00 s/image | 30.0 images/min | ETA 0m 06s"
+    assert lines[-1] == "[4/4] fake:1b  2.00 s/image | 30.0 images/min | ETA 0m 00s"
+
+
+def test_progress_counts_all_requests_of_an_image_per_strategy(monkeypatch, capsys):
+    direct = [bm.Task("direct", f"{n}.png", f"hash{n}", label) for label in ("apple", "pear") for n in range(3)]
+    named = [bm.Task("independent", f"{n}.png", f"hash{n}", None) for n in range(3)]
+    lines = progress_lines(direct + named, {"direct": 2, "independent": 1}, monkeypatch, capsys)
+    # Two requests per image: the pace is right from the start, images count once both are answered.
+    assert lines[0] == "[0/3] fake:1b direct  4.00 s/image | 15.0 images/min | ETA 0m 16s"
+    assert [line.split("]")[0] for line in lines[:6]] == ["[0/3", "[0/3", "[0/3", "[1/3", "[2/3", "[3/3"]
+    # The second strategy has its own pace, which the slower first one must not distort.
+    assert lines[6] == "[1/3] fake:1b independent  1.00 s/image | 60.0 images/min | ETA 0m 02s"
+    assert lines[-1].startswith("[3/3] fake:1b independent") and lines[-1].endswith("ETA 0m 00s")
+
+
 def test_original_images_are_unchanged(experiment, shapes):
     before = {p: p.read_bytes() for p in shapes.rglob("*.png")}
     client = FakeClient(lambda prompt, image: MATCH)

@@ -56,6 +56,17 @@ def test_hidden_and_foreign_files_are_ignored(shapes):
     assert len(ds.list_images(shapes / "pear")) == 2
 
 
+def test_semicolon_files_from_spreadsheet_apps_are_read(tmp_path):
+    # Excel and Numbers write these with many European regional settings.
+    names, aliases, pairs = tmp_path / "names.csv", tmp_path / "aliases.csv", tmp_path / "pairs.csv"
+    names.write_text("class_id;description;votes\r\n60;golden apple;apple 14, mango 2, potato 2, fig 1\r\n")
+    aliases.write_text("alias;label\r\nmalus;apple\r\n")
+    pairs.write_text("apple;pear\r\n")
+    assert ds.load_class_map(names) == {"60": "golden apple"}
+    assert ds.load_aliases(aliases) == {"malus": "apple"}
+    assert ds.load_confusing_pairs(pairs) == [("apple", "pear")]
+
+
 def test_class_map_gives_readable_labels(shapes, tmp_path):
     path = tmp_path / "classes.csv"
     path.write_text("class_id,description\napple,Granny Smith\n")

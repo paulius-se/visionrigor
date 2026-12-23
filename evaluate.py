@@ -377,7 +377,8 @@ def _review_list(title: str, note: str, rows: list[dict], total_configs: int) ->
         for row in group:
             record = row["record"] or {}
             parsed = record.get("parsed") or {}
-            extra = parsed.get("evidence") or parsed.get("subject") or record.get("error") or ""
+            # Without structured output a model can put any JSON value here, not only text.
+            extra = str(parsed.get("evidence") or parsed.get("subject") or record.get("error") or "")
             extra = f" ({extra})" if extra and extra.upper() != row["outcome"] else ""
             details.append(f"{row['model']}/{row['strategy']} {row['outcome']}{extra}")
         reference = f", verified {pair.ground_truth}" if pair.ground_truth else ""

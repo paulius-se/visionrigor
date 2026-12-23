@@ -170,6 +170,17 @@ def test_reports_are_reproducible_without_inference(experiment):
     assert {r["outcome"] for r in rows if r["expected_label"] == "apple"} == {"MATCH"}
 
 
+@pytest.mark.parametrize("extra", ['"evidence": ["round", "red"]', '"evidence": 5', '"evidence": null', '"subject": ["apple"]'])
+def test_report_accepts_extra_fields_that_are_not_text(experiment, extra):
+    # Possible whenever a model runs without structured output.
+    client = FakeClient(lambda prompt, image: f'{{"verdict": "MISMATCH", {extra}}}')
+    directory = experiment(client, "--explain", images_per_class=1)
+    bm.run_experiment(directory, client)
+    report = ev.write_reports(directory).read_text()
+    assert "MISMATCH" in report.split("## Cases to review")[1]
+    assert ("['round', 'red']" in report) == ("round" in extra)
+
+
 def test_partial_run_is_reported(experiment):
     client = FakeClient(None)
     directory = experiment(client)

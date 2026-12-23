@@ -12,6 +12,7 @@ import platform
 import random
 import sys
 import time
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -225,23 +226,45 @@ def is_finished(record: dict) -> bool:
 
 
 class Progress:
-    def __init__(self, total: int, model: str):
-        self.total, self.model, self.done = total, model, 0
-        self.started = self.printed = time.perf_counter()
+    """Live pace of one model.
+
+    As in the report, the time per image covers all requests made for it, separately for
+    each strategy. An image counts as done once all of them are answered.
+    """
+
+    def __init__(self, tasks: list[Task], model: str):
+        self.model = model
+        self.open = Counter(self._image(task) for task in tasks)  # unanswered requests per image
+        self.images = Counter(strategy for strategy, _ in self.open)
+        self.requests = Counter(task.strategy for task in tasks)
+        self.images_done, self.requests_done, self.seconds = Counter(), Counter(), Counter()
+        self.updated = self.printed = time.perf_counter()
         self.live = sys.stdout.isatty()
 
-    def update(self) -> None:
-        self.done += 1
-        now = time.perf_counter()
-        last = self.done == self.total
+    @staticmethod
+    def _image(task: Task) -> tuple[str, str]:
+        return task.strategy, task.image_sha256 or task.image_path
+
+    def update(self, task: Task) -> None:
+        now, strategy = time.perf_counter(), task.strategy
+        self.requests_done[strategy] += 1
+        self.seconds[strategy] += now - self.updated
+        self.updated = now
+        self.open[self._image(task)] -= 1
+        self.images_done[strategy] += self.open[self._image(task)] == 0
+        last = self.requests_done == self.requests
         if not self.live and not last and now - self.printed < 10:
             return
         self.printed = now
-        pace = (now - self.started) / self.done
-        minutes, seconds = divmod(round(pace * (self.total - self.done)), 60)
+        pace = {s: self.seconds[s] / done for s, done in self.requests_done.items()}
+        average = self.seconds.total() / self.requests_done.total()  # for a strategy not started yet
+        left = sum((n - self.requests_done[s]) * pace.get(s, average) for s, n in self.requests.items())
+        per_image = pace[strategy] * self.requests[strategy] / self.images[strategy]
+        name = f"{self.model} {strategy}" if len(self.requests) > 1 else self.model
+        minutes, seconds = divmod(round(left), 60)
         line = (
-            f"[{self.done}/{self.total}] {self.model}  {pace:.2f} s/request | "
-            f"{60 / pace:.1f} requests/min | ETA {minutes}m {seconds:02d}s"
+            f"[{self.images_done[strategy]}/{self.images[strategy]}] {name}  {per_image:.2f} s/image | "
+            f"{60 / per_image:.1f} images/min | ETA {minutes}m {seconds:02d}s"
         )
         print(f"\r\033[K{line}" if self.live else line, end="\n" if last or not self.live else "", flush=True)
 
@@ -303,14 +326,14 @@ def _run_model(client: OllamaClient, model: dict, pending: list, config: dict, s
             return False
         print(f"{name}: cold start {check['cold']['wall_s']:.2f} s, warm {check['warm']['wall_s']:.2f} s")
 
-        progress, failures = Progress(len(pending), name), 0
+        progress, failures = Progress([task for task, _ in pending], name), 0
         for task, key in pending:
             if deadline and time.monotonic() >= deadline:
                 print(f"\n{name}: time limit reached")
                 return False
             record = run_task(client, model, task, config, check["settings"], key)
             save(record)
-            progress.update()
+            progress.update(task)
             failures = failures + 1 if record["status"] == "request_failed" else 0
             if failures == MAX_CONSECUTIVE_FAILURES:
                 print(f"\n{name}: stopped after {failures} failed requests in a row. Last error: {record['error']}")

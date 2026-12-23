@@ -53,10 +53,17 @@ def normalize(text: str) -> str:
 # --- CSV helpers -----------------------------------------------------------------
 
 
+def _delimiter(handle) -> str:
+    """Spreadsheet apps write semicolons with many European regional settings."""
+    first = handle.readline()
+    handle.seek(0)
+    return ";" if first.count(";") > first.count(",") else ","
+
+
 def _read_csv(path: Path, required: list[str]) -> list[dict[str, str]]:
     try:
         with open(path, newline="", encoding="utf-8-sig") as handle:
-            reader = csv.DictReader(handle, skipinitialspace=True)
+            reader = csv.DictReader(handle, delimiter=_delimiter(handle), skipinitialspace=True)
             missing = [name for name in required if name not in (reader.fieldnames or [])]
             if missing:
                 raise DatasetError(f"{path}: missing column(s): {', '.join(missing)}")
@@ -85,7 +92,8 @@ def load_confusing_pairs(path: Path | None) -> list[tuple[str, str]]:
         return []
     try:
         with open(path, newline="", encoding="utf-8-sig") as handle:
-            rows = [[cell.strip() for cell in row] for row in csv.reader(handle) if any(row)]
+            reader = csv.reader(handle, delimiter=_delimiter(handle))
+            rows = [[cell.strip() for cell in row] for row in reader if any(row)]
     except OSError as error:
         raise DatasetError(f"cannot read {path}: {error.strerror}") from error
     for row in rows:
