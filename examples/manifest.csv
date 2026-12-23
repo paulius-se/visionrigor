@@ -1,0 +1,11 @@
+image_path,expected_label,ground_truth
+fixtures/shapes/circle/001.png,circle,MATCH
+fixtures/shapes/circle/001.png,triangle,MISMATCH
+fixtures/shapes/square/001.png,square,MATCH
+fixtures/shapes/square/002.png,star,MISMATCH
+fixtures/shapes/square/005.png,square,MISMATCH
+fixtures/shapes/triangle/001.png,triangle,MATCH
+fixtures/shapes/triangle/002.png,circle,MISMATCH
+fixtures/shapes/star/001.png,star,MATCH
+fixtures/shapes/star/002.png,square,MISMATCH
+fixtures/misc/black.png,circle,UNASSESSABLE

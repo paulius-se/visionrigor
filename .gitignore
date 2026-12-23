@@ -1,0 +1,20 @@
+# Generated experiments and local data
+results/*
+!results/.gitkeep
+dataset/
+datasets/
+examples/fixtures/
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

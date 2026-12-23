@@ -1,0 +1,19 @@
+Examine the image carefully.
+
+Determine whether the primary visible subject matches the following expected description:
+
+"{expected_label}"
+
+Choose exactly one verdict:
+
+MATCH: The visible evidence supports the expected description.
+MISMATCH: The visible evidence clearly contradicts the expected description.
+UNCERTAIN: A subject is visible, but its identity or required specificity cannot be determined reliably.
+UNASSESSABLE: There is insufficient usable visual evidence to assess the subject.
+
+Do not assume the expected description is correct.
+Do not treat packaging, partial occlusion or unusual orientation alone as evidence of a mismatch.
+Do not guess.
+
+Return only JSON in this form:
+{"verdict": "<MATCH|MISMATCH|UNCERTAIN|UNASSESSABLE>"}

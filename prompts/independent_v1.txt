@@ -1,0 +1,11 @@
+Identify the primary physical subject visible in this image.
+
+Use a short common English object name.
+
+If a subject is visible but cannot be identified reliably, return UNCERTAIN.
+If there is insufficient visual evidence to identify a subject, return UNASSESSABLE.
+
+Do not guess.
+
+Return only JSON in this form:
+{"subject": "<object name|UNCERTAIN|UNASSESSABLE>"}
