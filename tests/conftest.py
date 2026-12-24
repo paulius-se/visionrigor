@@ -1,10 +1,12 @@
+import hashlib
 import json
 
+import numpy as np
 import pytest
 from PIL import Image
 
-import benchmark
-import dataset as ds
+from visionrigor import dataset as ds
+from visionrigor.vlm import benchmark
 
 
 class FakeClient:
@@ -48,6 +50,27 @@ class FakeClient:
 MODEL = {"name": "fake:1b", "digest": "abc123", "capabilities": ["vision", "thinking"], "remote": False}
 
 
+def unit(vectors):
+    return (vectors / np.linalg.norm(vectors, axis=1, keepdims=True)).astype(np.float32)
+
+
+class FakeEncoder:
+    """Average colour plus fixed noise per image. Counts what it is asked to embed."""
+
+    device = "fake"
+
+    def __init__(self):
+        self.seen = 0
+
+    def __call__(self, images):
+        self.seen += len(images)
+        vectors = []
+        for image in images:
+            noise = np.random.default_rng(int(hashlib.sha256(image.tobytes()).hexdigest()[:8], 16)).normal(size=8)
+            vectors.append(np.concatenate([np.array(image.resize((1, 1)).getpixel((0, 0))) / 25, noise * 0.2]))
+        return unit(np.array(vectors))
+
+
 @pytest.fixture
 def shapes(tmp_path):
     """3 classes with 6, 6 and 2 images of unique content."""
@@ -59,6 +82,19 @@ def shapes(tmp_path):
             value += 7
             Image.new("RGB", (80, 60), (value, 100, 200 - value)).save(root / name / f"{index:03d}.png")
     return root
+
+
+@pytest.fixture
+def audited(shapes, tmp_path):
+    """A finished audit of the 14 small images, as a function of extra options."""
+    from visionrigor import audit
+
+    def create(*extra, name="run"):
+        directory = tmp_path / "results" / name
+        assert audit.run(audit.parse_args([str(shapes), "--output", str(directory), *extra]), FakeEncoder) == 0
+        return directory
+
+    return create
 
 
 @pytest.fixture

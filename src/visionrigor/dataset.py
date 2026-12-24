@@ -297,12 +297,12 @@ def read_manifest(path: Path) -> list[Pair]:
 # --- Preprocessing ---------------------------------------------------------------
 
 
-def prepare_image(data: bytes, max_size: int | None) -> tuple[bytes, tuple[int, int], tuple[int, int]]:
-    """Return (PNG bytes, oriented original size, submitted size).
+def open_image(data: bytes, max_size: int | None = None) -> tuple[Image.Image, tuple[int, int]]:
+    """Return (image, oriented original size).
 
     Applies EXIF orientation, converts to 8-bit RGB (transparency on white) and downsizes
     so the longer side is at most `max_size`. Never crops, upscales or adjusts colour.
-    Re-encoding also drops metadata, which could otherwise leak labels or filenames.
+    The result carries no metadata, which could otherwise leak labels or filenames.
     """
     with Image.open(io.BytesIO(data)) as source:
         image = ImageOps.exif_transpose(source)
@@ -321,6 +321,12 @@ def prepare_image(data: bytes, max_size: int | None) -> tuple[bytes, tuple[int, 
         image = image.resize(size, Image.Resampling.LANCZOS)
     clean = Image.new("RGB", image.size)
     clean.paste(image)
+    return clean, original
+
+
+def prepare_image(data: bytes, max_size: int | None) -> tuple[bytes, tuple[int, int], tuple[int, int]]:
+    """Return (PNG bytes, oriented original size, submitted size), see `open_image`."""
+    clean, original = open_image(data, max_size)
     buffer = io.BytesIO()
     clean.save(buffer, "PNG", compress_level=1)
     return buffer.getvalue(), original, clean.size

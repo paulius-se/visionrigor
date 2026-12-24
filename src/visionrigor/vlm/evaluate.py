@@ -1,6 +1,6 @@
 """Recalculate predictions.csv and summary.md of an experiment without any inference.
 
-Usage: python evaluate.py results/experiment_001 [--aliases aliases.csv]
+Usage: visionrigor vlm report results/experiment_001 [--aliases aliases.csv]
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from dataset import (
+from visionrigor.dataset import (
     HUMAN,
     NEGATIVE_CONFUSABLE,
     NEGATIVE_RANDOM,
@@ -25,12 +25,20 @@ from dataset import (
     normalize,
     read_manifest,
 )
+from visionrigor.text import cell as _text
+from visionrigor.text import duration as _duration
+from visionrigor.text import number as _number
+from visionrigor.text import percent as _percent
+from visionrigor.text import share as _share
+from visionrigor.text import share_ci as _share_ci
+from visionrigor.text import table as _table
+from visionrigor.text import wilson
 
 DECISIVE = ("MATCH", "MISMATCH")
 OUTCOMES = ("MATCH", "MISMATCH", "UNCERTAIN", "UNASSESSABLE", "UNRESOLVED", "INVALID", "FAILED")
 NOT_RUN = "NOT_RUN"
 PREVALENCES = (0.005, 0.01, 0.02, 0.05, 0.10)
-SCALES = (100, 1_000, 10_000, 100_000, 360_000)
+SCALES = (100, 1_000, 10_000, 100_000, 1_000_000)
 LIST_LIMIT = 10
 CACHE_SLACK = 8  # tolerance in tokens when judging prompt cache reuse
 
@@ -76,17 +84,6 @@ def outcome_of(record: dict | None, pair: Pair, known_labels: list[str], aliases
 
 def ratio(part: int, whole: int) -> float | None:
     return part / whole if whole else None
-
-
-def wilson(part: int, whole: int, z: float = 1.96) -> tuple[float, float] | None:
-    """95% Wilson score interval. Stays informative at 0/n and n/n."""
-    if not whole:
-        return None
-    p = part / whole
-    centre = p + z * z / (2 * whole)
-    margin = z * math.sqrt(p * (1 - p) / whole + z * z / (4 * whole * whole))
-    scale = 1 + z * z / whole
-    return max(0.0, (centre - margin) / scale), min(1.0, (centre + margin) / scale)
 
 
 def detection_metrics(rows: list[tuple[str, str]]) -> dict:
@@ -274,44 +271,6 @@ def write_predictions_csv(path: Path, rows: list[dict]) -> None:
 
 
 # --- summary.md ------------------------------------------------------------------
-
-
-def _text(value) -> str:
-    return str(value).replace("|", "\\|").replace("\n", " ")
-
-
-def _table(header: list[str], rows: list[list]) -> list[str]:
-    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
-    return lines + ["| " + " | ".join(_text(cell) for cell in row) + " |" for row in rows] + [""]
-
-
-def _number(value: float | None, digits: int = 2) -> str:
-    return "n/a" if value is None else f"{value:.{digits}f}"
-
-
-def _percent(value: float | None, digits: int = 1) -> str:
-    return "n/a" if value is None else f"{100 * value:.{digits}f}%"
-
-
-def _share(part: int, whole: int) -> str:
-    """Percentage with its counts, for example 95.0% (19/20)."""
-    return "n/a" if not whole else f"{_percent(part / whole)} ({part}/{whole})"
-
-
-def _share_ci(part: int, whole: int) -> str:
-    if not whole:
-        return "n/a"
-    low, high = wilson(part, whole)
-    return f"{_share(part, whole)} [{100 * low:.0f}–{100 * high:.0f}]"
-
-
-def _duration(seconds: float | None) -> str:
-    if seconds is None:
-        return "n/a"
-    for limit, divisor, unit in ((90, 1, "s"), (5400, 60, "min"), (172800, 3600, "h")):
-        if seconds < limit:
-            return f"{seconds / divisor:.1f} {unit}"
-    return f"{seconds / 86400:.1f} days"
 
 
 def _groups(rows: list[dict]) -> list[tuple[str, list[tuple[str, str]]]]:
@@ -704,11 +663,11 @@ def write_reports(directory: Path, extra_aliases: dict[str, str] | None = None) 
     return summary
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Recalculate reports of an experiment without inference.")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="visionrigor vlm report", description="Recalculate reports of an experiment without inference.")
     parser.add_argument("experiment", type=Path)
     parser.add_argument("--aliases", type=Path, help="additional alias,label CSV for independent identification")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         print(f"Wrote {write_reports(args.experiment, load_aliases(args.aliases))} and predictions.csv")
     except DatasetError as error:
@@ -716,6 +675,3 @@ def main() -> int:
         return 2
     return 0
 
-
-if __name__ == "__main__":
-    sys.exit(main())

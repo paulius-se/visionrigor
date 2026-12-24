@@ -1,20 +1,40 @@
-# Generated experiments and local data
-results/*
-!results/.gitkeep
-dataset/
-datasets/
-examples/fixtures/
+# Private data and generated results. Reports, pages and tables contain pictures and file names.
+/local/
+/datasets/
+/dataset/
+/results/*
+!/results/.gitkeep
+/cache/
+/reports/
+/annotations/
+/examples/fixtures/
+embedding_cache/
+*.npz
+*.npy
+*.jsonl
+*.safetensors
+annotations_*.csv
+blind_review*
+anomaly_scores*.csv
+
+# Pictures do not belong in this repository. Examples are drawn by scripts.
+*.jpg
+*.jpeg
+*.png
+*.webp
 
 # Python
 .venv/
 __pycache__/
 *.py[cod]
 *.egg-info/
-build/
-dist/
+/build/
+/dist/
 .pytest_cache/
+.ruff_cache/
 
 # OS / editors
 .DS_Store
+.env*
 .idea/
 .vscode/

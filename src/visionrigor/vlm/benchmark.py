@@ -1,6 +1,6 @@
 """Benchmark local Ollama vision models on image-text verification.
 
-See README.md for usage, or run: python benchmark.py --help
+See docs/vlm-benchmark.md for usage, or run: visionrigor vlm run --help
 """
 
 from __future__ import annotations
@@ -17,11 +17,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-import dataset as ds
-from evaluate import load_experiment, write_reports
-from ollama_client import DEFAULT_HOST, OllamaClient, OllamaError, response_metrics, smoke_test
+from visionrigor import __version__ as VERSION
+from visionrigor import dataset as ds
+from visionrigor.text import next_directory
+from visionrigor.vlm.evaluate import load_experiment, write_reports
+from visionrigor.vlm.ollama_client import DEFAULT_HOST, OllamaClient, OllamaError, response_metrics, smoke_test
 
-VERSION = "0.0.1"
 HERE = Path(__file__).resolve().parent
 MAX_CONSECUTIVE_FAILURES = 5
 BLOCK = 10  # images per ordering block, see build_tasks
@@ -367,7 +368,7 @@ def _positive(value: str) -> int:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(prog="visionrigor vlm run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add = parser.add_argument_group("input").add_argument
     add("--dataset", type=Path, help="directory with one subdirectory per class")
     add("--manifest", type=Path, help="CSV with image_path, expected_label and optional ground_truth")
@@ -468,13 +469,8 @@ def print_plan(info: dict, pairs: list[ds.Pair], tasks: dict[str, list[Task]], m
         print(f"Total requests: {per_model * len(models)}, plus 2 smoke test requests per model")
 
 
-def next_directory(root: Path) -> Path:
-    numbers = [int(p.name[11:]) for p in root.glob("experiment_*") if p.name[11:].isdigit()]
-    return root / f"experiment_{max(numbers, default=0) + 1:03d}"
-
-
 def create_experiment(args, client: OllamaClient, pairs, info: dict, models: list[dict], strategies: list[str]) -> Path:
-    directory = args.output or next_directory(HERE / "results")
+    directory = args.output or next_directory(Path("results"), "experiment")
     if directory.exists() and any(directory.iterdir()):
         raise ds.DatasetError(f"{directory} is not empty. Use --resume to continue an experiment")
     directory.mkdir(parents=True, exist_ok=True)
@@ -590,7 +586,7 @@ def run(args: argparse.Namespace) -> int:
         print("\nInterrupted. Completed results are saved.")
     print(f"\nReport: {write_reports(directory)}")
     if not complete:
-        print(f"Incomplete. Continue with: python benchmark.py --resume {directory}")
+        print(f"Incomplete. Continue with: visionrigor vlm run --resume {directory}")
     return 130 if interrupted else 0 if complete else 1
 
 
@@ -602,6 +598,3 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
-
-if __name__ == "__main__":
-    sys.exit(main())

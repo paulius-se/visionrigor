@@ -1,159 +1,262 @@
 # VisionRigor
 
-A small command-line experiment that asks one question: are local vision-language models
-useful for auditing image classification datasets?
+Fast, local-first quality auditing for computer vision datasets. Find mislabeled images, visual
+outliers, ambiguous samples and potential data leakage before training your next model.
 
-It sends images to models running in a local [Ollama](https://ollama.com) server and measures
-how often they catch wrong labels, how often they raise false alarms, how they handle images
-without enough visual evidence, and how long it all takes. Nothing leaves your machine.
+VisionRigor ranks the images of a labelled classification dataset by how unusual they look for their
+class. You look through the top of that list and decide.
 
-Version 0.0.1 is a feasibility study, not a dataset management tool.
+- **Local.** Images never leave your computer. No account, no API key, no telemetry.
+- **No training, no language model.** One small pretrained vision model computes image embeddings.
+- **A person decides.** VisionRigor puts images in a useful order for review. It does not prove
+  that a label is right or wrong, and it never changes your dataset.
 
-## Setup
+> Alpha version. File formats and options may still change.
 
-Requires Python 3.11+ and a running Ollama server with at least one vision model.
+## Use cases
+
+- Check a dataset before training on it, and spend a limited review time where it matters most.
+- Find out why a class performs badly: wrong labels, unclear pictures, or classes that look alike.
+- Check that a test split contains no copies of training images.
+- Measure, with a blind comparison, whether the ranking is useful for your data at all.
+
+## Installation
+
+Python 3.11 or newer. From a copy of this repository:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
-
-python benchmark.py --list-models
-python benchmark.py --smoke-test --all-vision-models
-pytest
+pip install -e ".[embeddings]"
 ```
 
-The tool never downloads models. Install the ones you want with `ollama pull <model>`.
+The `embeddings` extra installs PyTorch and Transformers. Without it, you can still evaluate
+annotations and compare splits with `--no-embeddings`.
 
-## Quick start with generated images
+The first audit needs the model weights (88 MB from Hugging Face). They are only downloaded if you
+allow it with `--download-model`. After that everything works offline.
+
+## Quick start
+
+Try it on drawn shapes with planted mistakes:
 
 ```bash
-python examples/make_fixtures.py
-
-python benchmark.py --dataset examples/fixtures/shapes --all-vision-models \
-    --strategy both --negative-per-image 1
-
-python benchmark.py --manifest examples/manifest.csv --all-vision-models --strategy both
+visionrigor demo demo_data
+visionrigor audit demo_data/train --output results/demo --download-model
+visionrigor evaluate results/demo --annotations demo_data/planted.csv
+visionrigor compare demo_data/train demo_data/test
 ```
 
-The drawings only show that everything works. They say nothing about accuracy on photographs.
-
-## First experiment on your own dataset
+Then your own dataset:
 
 ```bash
-# 1. Check the selection. Writes nothing, makes no requests.
-python benchmark.py --dataset ./dataset --max-classes 5 --images-per-class 20 \
-    --negative-per-image 1 --strategy both --dry-run
-
-# 2. Compare all installed models on the same images.
-python benchmark.py --dataset ./dataset --all-vision-models --max-classes 5 \
-    --images-per-class 20 --negative-per-image 1 --strategy both
-
-# 3. Larger run with the best model.
-python benchmark.py --dataset ./dataset --model <model> --max-classes 10 \
-    --images-per-class 100 --negative-per-image 1 --strategy both
-
-# 4. Check by hand what the report flagged, put the verdicts in a manifest,
-#    and measure against verified labels.
-python benchmark.py --manifest ./verified.csv --all-vision-models --strategy both
+visionrigor audit path/to/dataset
 ```
 
-Step 4 matters most. Only `ground_truth` values checked by a person give accuracy figures.
-
-Other useful commands:
+Open `review.html` from the result directory in a browser, judge some images, click
+**Export CSV**, and evaluate:
 
 ```bash
-python benchmark.py --resume results/experiment_001           # continue an interrupted run
-python benchmark.py ... --max-runtime 30                      # stop cleanly after 30 minutes
-python benchmark.py ... --max-image-size 256                  # also 384, 768, 1024, original
-python evaluate.py results/experiment_001                     # rebuild reports, no inference
-python evaluate.py results/experiment_001 --aliases more.csv  # settle unresolved subjects
+visionrigor evaluate results/run_001 --annotations ~/Downloads/annotations_*.csv
 ```
 
-Live progress counts images, not requests. With wrong labels added, an image is asked about
-several times and counts as done after its last answer. The time per image covers all of these
-requests, as in the report. With `--strategy both`, each strategy is counted separately.
+## Dataset format
 
-## Input
-
-**Directory:** one subdirectory per class, with JPEG, PNG or WebP files. The directory name is
-the expected label, unless `--class-map` supplies a better one.
-
-**Manifest:** a CSV with `image_path,expected_label` and an optional `ground_truth` of `MATCH`,
-`MISMATCH`, `UNCERTAIN` or `UNASSESSABLE`. Paths are relative to the CSV file.
-
-| Optional file | Format | Purpose |
-|---|---|---|
-| `--class-map` | `class_id,description` with header | Readable names for directories with IDs or codes |
-| `--confusing-pairs` | two class names per line, no header | Similar classes, tested as separate hard negatives |
-| `--aliases` | `alias,label` with header | Synonyms for independently named subjects |
-
-Examples are in `examples/`. Semicolons work as separators too, as spreadsheet apps often write them.
-
-## Strategies
-
-- **direct** shows the image and the expected label and asks for `MATCH`, `MISMATCH`,
-  `UNCERTAIN` or `UNASSESSABLE`. `--explain` also asks for one sentence of evidence, which
-  changes speed and possibly answers, so benchmark it as its own configuration.
-- **independent** shows only the image and asks what it is. Each image is processed once, and
-  the answer is compared with every label by fixed rules. It counts as a mismatch only if the
-  named subject is another known label. Anything else, such as "red apple" for "apple", is
-  reported as unresolved rather than guessed.
-
-Prompts are versioned files in `prompts/`. They never contain file names, directory names,
-other labels or ground truth. Image metadata is removed before sending.
-
-## Output
+One folder per class, with JPEG, PNG or WebP files. Subfolders inside a class are fine.
 
 ```
-results/experiment_001/
-    config.json         settings, model digests, full prompts
-    manifest.csv        the selected images and pairs, saved before inference
-    predictions.jsonl   every inference with raw response and timings, written immediately
-    predictions.csv     one row per pair, model and strategy, for manual review
-    summary.md          comparison tables, projections and cases to review
+dataset/
+    apple/      001.jpg  002.jpg  ...
+    banana/     001.jpg  ...
+    0042/       001.jpg  ...        any name or code works
 ```
 
-`results/` is ignored by Git. The files contain local paths and image names, so check them
-before sharing.
+If the folders have codes, `--class-map classes.csv` supplies readable names. The file has the
+columns `class_id,description`. Semicolons work as well.
 
-## Reading the results
+## Commands
 
-- **Three kinds of reference are never mixed:** original dataset labels (assumed right),
-  synthetic wrong labels (assumed wrong), and human-verified ground truth. Without the last
-  one, results show agreement with assumed labels, not accuracy.
-- **Recall is end to end.** Abstentions, unresolved answers, invalid responses and failures on
-  a mismatched pair all count as missed.
-- **Small samples prove little.** No false alarm in 20 images still allows a true rate of
-  about 16%. Every key rate comes with its counts and a 95% interval.
-- **Prevalence decides usefulness.** With 1% wrong labels, a 5% false positive rate means that
-  most flagged images are fine. The report projects precision for several prevalence levels.
+| Command | Purpose |
+|---|---|
+| `visionrigor audit DATASET` | Rank unusual images, find duplicates, write tables and a review page |
+| `visionrigor review RUN` | Write another page: `--select apple`, `--top-k 500`, `--per-class`, or `--blind` |
+| `visionrigor evaluate RUN --annotations FILE...` | Merge annotations, compare them with the ranking |
+| `visionrigor compare A B` | Find the same or nearly the same images in two splits |
+| `visionrigor demo DIR` | Draw the synthetic dataset |
 
-`summary.md` ends with exact metric definitions.
+```bash
+visionrigor audit ./dataset --output ./results/run_01    # choose the result directory
+visionrigor audit ./dataset --top-k 100                  # fewer images on the review page
+visionrigor audit ./dataset --device cpu                 # or mps, cuda. Default: Apple GPU, else CPU
+visionrigor audit ./dataset --images-per-class 200       # a reproducible random subset
+visionrigor audit ./dataset --batch-size 8 --cooldown 0.2 --max-runtime 30   # go easy on a laptop
+visionrigor compare ./train ./test --no-embeddings       # copies only, no model needed
+```
 
-## How runs are kept comparable
+`visionrigor COMMAND --help` lists all options.
 
-- All models get the same images, preprocessing, prompts and order, one request at a time.
-- Temperature is 0, thinking is off, and model-specific repetition penalties are neutralised.
-- Each model is unloaded first, so the cold start is real. A warm-up request follows before
-  anything is measured.
-- Ollama caches prompts, so requests for the same image are spread out. MLX models can even reuse
-  prompts from an earlier, identical experiment. Requests served from the cache are left
-  out of latency and throughput, and the report mentions them.
-- A model must describe two generated images correctly before it is used. If it rejects
-  structured output or the `think` parameter, the tool adapts and records that.
-- Resume repeats failed requests, but not invalid answers: those are a result.
+## Example output
+
+From the synthetic demo:
+
+```
+Dataset: 200 images, 5 classes of 40 to 40 images
+Embeddings: 0 cached, 200 to compute
+
+Most unusual images:
+    1. circle/002.png  labelled circle, closest other class square
+    2. square/001.png  labelled square, closest other class ring
+    3. ring/001.png  labelled ring, closest other class square
+    ...
+Duplicate pairs: 0 exact, 0 near-identical, 172 very similar (to be checked)
+```
+
+A result directory contains:
+
+| File | Content |
+|---|---|
+| `review.html` | Page to judge the most unusual images |
+| `summary.md` | Overview, classes, confusions, duplicates, measured times |
+| `anomaly_scores.csv` | All images with every score, global rank and rank within the class |
+| `class_summary.csv`, `confusions.csv` | Per class, and which classes lie close together |
+| `duplicates.csv` | Copies and very similar images within the dataset |
+| `config.json` | Settings, model revision and versions, to repeat the run |
+
+## How the ranking works
+
+Each image becomes a vector of 384 numbers with DINOv2 Small. Similar pictures get similar
+vectors. Five scores ask how well an image fits the label it has:
+
+| Score | High if |
+|---|---|
+| A. Centroid distance | it is far from the average of the other images of its class |
+| B. Class neighbours | even its 5 most similar class members are not very similar |
+| C. Margin | the average of another class is closer than its own |
+| D. Label disagreement | its 5 or 10 most similar images have other labels |
+| E. Combined | the mean percentile rank of A, B, C and D (10) is high |
+
+The combined rank is the default order. Its parts have equal weights, which were not tuned.
+For classes that look alike, sorting *within* one class by score D can be more useful than the
+global order. The review page offers both.
+
+## Reviewing
+
+The page works without a server and loads nothing from the internet. For each image it shows the
+label, the most similar images of the same class and of other classes, and on request the scores.
+
+Six answers are possible: *Correct label, Incorrect label, Unassessable, Ambiguous, Other quality
+issue, Skip*. A kind of issue, the correct class and a comment are optional. Keys `1` to `6` judge
+an image and move on, `J`/`K` move, `N` finds the next open image, `?` shows all shortcuts.
+
+Your notes are stored in the browser and are still there after a new audit of the same dataset.
+Export them as CSV to keep them. **Import CSV** loads an export into another browser. It never
+replaces an existing note that differs.
+
+### Is the ranking any good for your data?
+
+```bash
+visionrigor review results/run_001 --blind --top 50 --control 50
+visionrigor evaluate results/run_001 --annotations annotations_dataset_blind.csv
+```
+
+The blind page mixes the highest-ranked images with random ones and does not say which is which.
+The evaluation then compares both groups, with confidence intervals. Do not open
+`blind_review_selection.csv` before you are done.
+
+## Evaluating annotations
+
+`visionrigor evaluate` accepts one or more exports. An annotation belongs to the content of an
+image and its class folder, so it stays valid if files are renamed or the dataset grows.
+
+- Contradicting annotations are listed and left out, never resolved silently. `--prefer-last` lets
+  later files win.
+- Possible slips are pointed out, such as "incorrect" with a comment that names the assigned class.
+- Images without annotation count as *not reviewed*, never as correct. Where the review has gaps,
+  precision is given as a range.
+- Label errors and image quality problems are counted separately.
+- Recall is not reported, because it would need every image to be checked.
+
+The merged annotations are saved as `annotations_merged.csv`. See
+[docs/annotation-format.md](docs/annotation-format.md) for the columns.
+
+## Copies in train and test
+
+`visionrigor compare` separates four kinds of match:
+
+| Match | Meaning |
+|---|---|
+| `exact_file` | the same bytes |
+| `identical_pixels` | another file with the same decoded picture |
+| `near_identical` | almost the same colours in every part, for example recompressed or resized |
+| `very_similar` | close embeddings, different pixels |
+
+The first two are certain. The third deserves a look. **The fourth is no evidence of leakage by
+itself:** two photos of similar objects are often that close.
+
+## Performance
+
+- Embedding takes most of the time. How long depends on the device and the size of the photos. Every
+  report lists the time measured for each step, so a run with `--images-per-class 20` is a quick way
+  to estimate a large one.
+- Embeddings are cached by image content and model settings. A second audit, a comparison or an
+  interrupted run only computes what is missing.
+- Neighbour searches compare all images with each other in blocks. The full similarity matrix is never
+  created. Their time grows with the square of the number of images, but they only take a noticeable
+  share of the time for very large datasets.
+- `--cooldown`, `--batch-size` and `--max-runtime` limit the load.
+
+## Privacy
+
+Everything runs on your computer. The only network access is the model download you allow, and it
+sends nothing about your images. Details are in [docs/dependencies.md](docs/dependencies.md).
+
+**Results are as private as your dataset.** The HTML pages contain pictures, and tables contain file
+names and paths. Embeddings also reveal something about the images. `.gitignore` excludes
+these files, and a check looks for what slips through:
+
+```bash
+python scripts/check_privacy.py             # files that git tracks or would add
+python scripts/check_privacy.py --history   # also all earlier versions
+```
+
+Add your own words to look for, such as names of customers or products, to
+`local/private_terms.txt`, which is ignored by git.
 
 ## Limitations
 
-- Synthetic negatives are mostly easy. Real label errors tend to involve similar classes, so
-  use `--confusing-pairs` and verified data before trusting recall.
-- A deliberately "wrong" label can be right, for example when an image shows several objects
-  or classes overlap ("fruit" and "apple").
-- Independent identification matches exact names after simple normalisation. It does not know
-  plurals or synonyms without an alias file, and needs mutually exclusive classes.
-- Identical requests at temperature 0 can still differ slightly between runs and Ollama versions.
-- `--max-runtime` includes model loading. With several models, later ones may not get a turn.
-- Runtime projections are linear and ignore thermal throttling, which matters on laptops.
-- Results are only reused within one experiment, not between experiments.
-- Only one primary subject per image is considered.
+- A high rank means "unusual", not "wrong". Rare but correct images rank high too.
+- **Look-alike classes are hard.** If the difference is a small sticker or a text, embeddings hardly
+  see it.
+- If most images of a class are wrong, the wrong ones look normal.
+- Small classes give a rough idea of what is typical. A class with one image cannot be judged.
+- The model looks at the centre of the picture at low resolution. Details near the border can be lost.
+- One label per image. Detection and segmentation datasets are not supported.
+- Nothing found among a few random images does not mean there is nothing. Read the intervals.
+
+## Experimental: vision-language models
+
+VisionRigor started as a test of whether local vision-language models can check labels. That part is
+still available, needs [Ollama](https://ollama.com), and is not required for anything above. See
+[docs/vlm-benchmark.md](docs/vlm-benchmark.md).
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest                          # no GPU, network, model or Ollama needed
+pytest -m integration           # with the real embedding model, if it is on this computer
+python -m build && python scripts/check_privacy.py --dist dist/*
+```
+
+```
+src/visionrigor/    audit, review, evaluate, compare, demo. vlm/ is the experimental part
+tests/              fast tests with generated images
+scripts/            repository checks
+docs/               formats, dependencies, vision-language benchmark
+```
+
+Please do not add pictures or results of real datasets to the repository or to an issue.
+
+## License
+
+Not decided yet. A license file will be added before the first public release.

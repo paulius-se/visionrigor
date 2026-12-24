@@ -6,10 +6,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 from conftest import MODEL, FakeClient
 
-import benchmark as bm
-import dataset as ds
-from evaluate import read_records
-from ollama_client import OllamaClient, OllamaError, smoke_test
+from visionrigor import dataset as ds
+from visionrigor.vlm import benchmark as bm
+from visionrigor.vlm.evaluate import read_records
+from visionrigor.vlm.ollama_client import OllamaClient, OllamaError, smoke_test
 
 MATCH = '{"verdict": "MATCH"}'
 OPTIONS = {"options": {"temperature": 0, "num_ctx": 4096}, "think": False, "explain": False}

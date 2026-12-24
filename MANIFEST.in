@@ -1,0 +1,2 @@
+include scripts/*.py docs/*.md examples/*.py examples/*.csv
+recursive-include tests *.py

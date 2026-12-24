@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>__TITLE__</title>
+<style>
+:root { color-scheme: light dark; --line: light-dark(#d5d8dc, #3a3f45); --soft: light-dark(#f4f5f7, #22262b);
+  --quiet: light-dark(#5b6470, #a0a8b3); --accent: light-dark(#0b5cad, #7db7f5); --page: light-dark(#fff, #17191c); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 15px/1.45 system-ui, sans-serif; background: var(--page); color: light-dark(#1b1f24, #e8eaed); }
+header { position: sticky; top: 0; z-index: 1; padding: 10px 20px; background: var(--page); border-bottom: 1px solid var(--line); }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 17px; margin: 0; }
+h3 { font-size: 13px; margin: 0 0 4px; }
+.line { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 8px; }
+progress { width: 180px; accent-color: var(--accent); }
+select, button, input, textarea { font: inherit; color: inherit; }
+select, button, input[type=text], input[type=number] { background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+input[type=number] { width: 90px; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+main { max-width: 1180px; margin: 0 auto; padding: 16px 20px 60px; }
+.hint, .quiet { color: var(--quiet); }
+.hint { margin: 0 0 12px; max-width: 85ch; }
+.quiet { font-size: 13px; overflow-wrap: anywhere; }
+#message { color: var(--accent); }
+article { display: grid; grid-template-columns: 256px 1fr; gap: 20px; padding: 18px 12px; border-bottom: 1px solid var(--line); border-left: 4px solid transparent; scroll-margin-top: var(--header, 110px); }
+.blind article { grid-template-columns: 384px 1fr; }
+article.active { border-left-color: var(--accent); background: var(--soft); }
+article > button { padding: 0; border: 0; background: none; align-self: start; cursor: zoom-in; }
+img { display: block; max-width: 100%; border-radius: 6px; background: var(--soft); }
+article > button img { width: 100%; }
+.columns { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 10px 0; }
+.refs { display: flex; gap: 8px; margin-bottom: 8px; }
+figure { margin: 0; width: 92px; }
+figcaption { font-size: 12px; color: var(--quiet); }
+table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+td { padding: 2px 10px 2px 0; } td + td { text-align: right; }
+tr.active td { font-weight: 600; }
+.badge { display: inline-block; border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 1px 8px; font-size: 13px; margin: 4px 0; }
+fieldset { border: 0; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+fieldset label { border: 1px solid var(--line); background: var(--page); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+fieldset label:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.more-fields { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.more-fields input { min-width: 180px; }
+kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 12px ui-monospace, monospace; background: var(--soft); }
+#more { display: block; margin: 24px auto; }
+#end { text-align: center; }
+dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--page); color: inherit; max-width: 96vw; max-height: 96vh; }
+#large { padding: 0; } #large img { width: min(92vw, 88vh); height: auto; max-height: 92vh; object-fit: contain; }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+@media (max-width: 760px) { article, .blind article { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+<div class="line"><h1>__TITLE__</h1><progress id="bar" value="0" max="1" aria-label="Reviewed"></progress><span id="count" role="status"></span>
+<button id="next">Next open image</button><button id="export">Export CSV</button><button id="import">Import CSV</button>
+<input type="file" id="file" accept=".csv,text/csv" hidden><button id="help">Shortcuts</button><span id="message" role="status"></span></div>
+<div class="line">
+<label class="open-only">Order by <select id="method"></select></label>
+<label class="open-only">Ranking <select id="scope"><option value="1">all images</option><option value="2">within each class</option></select></label>
+<label class="open-only">Up to rank <input type="number" id="limit" min="1" placeholder="any"></label>
+<label class="open-only">Class <select id="class"><option value="">all</option></select></label>
+<label>Show <select id="status"><option value="">all</option><option value="open">not reviewed</option><option value="done">reviewed</option><option value="skipped">skipped</option><option value="before">reviewed earlier</option></select></label>
+<label class="models-only">Models <select id="models"><option value="">any answer</option><option value="disagree">disagree or unsure</option>
+<option value="opposite">some match, some contradict</option><option value="unsure">at least one unsure</option>
+<option value="flagged">at least one contradicts</option><option value="all">all contradict</option></select></label>
+<label class="open-only"><input type="checkbox" id="details"> Scores<span class="models-only"> and model answers</span></label>
+</div>
+</header>
+<main>
+<p class="hint"><span id="part"></span>
+<span class="open-only">Most unusual first. A high rank means that the image looks unlike its class, not that the label is wrong.</span>
+<span class="blind-only">Does the label fit the picture? Judge each image on its own. You can leave images open or skip them.</span>
+Notes stay in this browser until you export them. This page contains pictures of the dataset: treat it as private.</p>
+<div id="list"></div>
+<button id="more">Show more</button>
+<p id="end" class="quiet"></p>
+</main>
+<dialog id="large"><img alt=""></dialog>
+<dialog id="keys"><h2>Shortcuts</h2><p id="keylist"></p><form method="dialog"><button>Close</button></form></dialog>
+<datalist id="names"></datalist>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const PAGE_SIZE = 40, SKIP = "Skip";
+const MODEL_FILTERS = {
+  disagree: answers => !["MATCH", "MISMATCH"].some(verdict => answers.every(answer => answer === verdict)),
+  opposite: answers => answers.includes("MATCH") && answers.includes("MISMATCH"),
+  unsure: answers => answers.some(answer => answer !== "MATCH" && answer !== "MISMATCH"),
+  flagged: answers => answers.includes("MISMATCH"),
+  all: answers => answers.length > 0 && answers.every(answer => answer === "MISMATCH"),
+};
+const hasModels = data.items.some(item => item.vlm?.length);
+let notes = {}, stored = true;
+try { notes = JSON.parse(localStorage.getItem(data.storage)) || {}; } catch (error) { }
+let order = [], shown = PAGE_SIZE, active = null;
+
+function element(tag, properties = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children.filter(child => child !== null));
+  return node;
+}
+const picture = (image, alt) => element("img", { src: "data:image/jpeg;base64," + image, alt });
+
+// --- Notes ---
+function change(item, values) {
+  const note = { ...notes[item.key], ...values, at: new Date().toISOString().slice(0, 19) + "Z" };
+  if (note.label || note.comment || note.corrected || note.issue) notes[item.key] = note; else delete notes[item.key];
+  save();
+}
+function save() {
+  try { localStorage.setItem(data.storage, JSON.stringify(notes)); }
+  catch (error) { stored = false; }
+  count();
+}
+const label = item => notes[item.key]?.label;
+const isDone = item => Boolean(label(item)) && label(item) !== SKIP;
+function count() {
+  const done = data.items.filter(isDone).length, skipped = data.items.filter(item => label(item) === SKIP).length;
+  $("bar").max = data.items.length; $("bar").value = done + skipped;
+  $("count").textContent = `${done} of ${data.items.length} reviewed` + (skipped ? `, ${skipped} skipped` : "")
+    + (order.length !== data.items.length ? `, ${order.length} shown by these filters` : "");
+  if (!stored) $("message").textContent = "This browser cannot store notes. Export them before you close the page.";
+}
+
+// --- Cards ---
+function similar(title, entries) {
+  if (!entries.length) return null;
+  return element("div", {}, element("h3", {}, title), element("div", { className: "refs" }, ...entries.map(([index, similarity]) => {
+    const other = data.pictures[index];
+    return element("figure", { title: other.path }, picture(other.image, other.class), element("figcaption", {}, `${other.class}, ${similarity.toFixed(2)}`));
+  })));
+}
+function details(item) {
+  const scope = +$("scope").value;
+  return element("table", {}, element("tbody", {}, ...Object.entries(data.methods).map(([name, title]) =>
+    element("tr", { className: name === $("method").value ? "active" : "" }, element("td", {}, title),
+      element("td", {}, Number.isFinite(item.scores[name][0]) ? item.scores[name][0].toFixed(3) : "n/a"), element("td", {}, "rank " + item.scores[name][scope])))));
+}
+function card(item, position) {
+  const note = notes[item.key] || {};
+  const choices = data.labels.map((name, index) => {
+    const input = element("input", { type: "radio", name: item.key, value: name, checked: note.label === name });
+    input.addEventListener("change", () => change(item, { label: name }));
+    return element("label", {}, input, ` ${name} `, element("kbd", {}, String(index + 1)));
+  });
+  const issue = element("select", { ariaLabel: "Kind of issue" }, element("option", { value: "" }, "Kind of issue (optional)"),
+    ...data.issues.map(name => element("option", { value: name }, name)));
+  issue.value = note.issue || "";
+  issue.addEventListener("change", () => change(item, { issue: issue.value }));
+  const corrected = element("input", { type: "text", placeholder: "Correct class (optional)", value: note.corrected || "", ariaLabel: "Correct class" });
+  corrected.setAttribute("list", "names");
+  corrected.addEventListener("change", () => change(item, { corrected: corrected.value.trim() }));
+  const comment = element("input", { type: "text", className: "comment", placeholder: "Comment (optional)", value: note.comment || "", ariaLabel: "Comment" });
+  comment.addEventListener("change", () => change(item, { comment: comment.value.trim() }));
+  const clear = element("button", { type: "button" }, "Clear");
+  clear.addEventListener("click", () => { delete notes[item.key]; save(); redraw(item); });
+  const enlarge = element("button", { type: "button", title: "Enlarge" }, picture(item.image, item.class));
+  enlarge.addEventListener("click", () => zoom(item));
+  const information = data.blind ? [element("h2", {}, item.class)] : [
+    element("h2", {}, `${item.scores[$("method").value][+$("scope").value]}. ${item.class}`),
+    element("div", { className: "quiet" }, element("a", { href: item.file, target: "_blank" }, item.path)),
+    item.before ? element("div", { className: "badge" }, `Reviewed earlier: ${item.before.annotation}` + (item.before.comment ? ` (${item.before.comment})` : "")) : null,
+    element("div", { className: "columns" },
+      element("div", {}, similar("Most similar, same class", item.same), similar("Most similar, other classes", item.different)),
+      $("details").checked ? element("div", {}, details(item), element("div", { className: "quiet" }, "Closest other class: " + item.other),
+        item.vlm.length ? element("p", {}, "Model answers: ", ...item.vlm.flatMap(([name, answer], n) =>
+          [n ? ", " : "", name + " ", element(answer === "MATCH" ? "span" : "strong", {}, answer)])) : null) : null)];
+  const node = element("article", { className: item === active ? "active" : "" }, enlarge, element("div", {}, ...information,
+    element("fieldset", { ariaLabel: "Judgement" }, ...choices), element("div", { className: "more-fields" }, issue, corrected, comment, clear)));
+  node.dataset.key = item.key;
+  node.addEventListener("focusin", () => activate(item, false));
+  node.addEventListener("pointerdown", () => activate(item, false));
+  return node;
+}
+const nodeOf = item => item && [...$("list").children].find(node => node.dataset.key === item.key);
+function redraw(item) { nodeOf(item)?.replaceWith(card(item)); }
+
+// --- List ---
+function matches(item) {
+  const wanted = $("status").value, note = label(item);
+  if (wanted === "open" && note || wanted === "done" && !isDone(item) || wanted === "skipped" && note !== SKIP || wanted === "before" && !item.before) return false;
+  if (data.blind) return true;
+  const answers = MODEL_FILTERS[$("models").value], limit = +$("limit").value;
+  return (!$("class").value || item.class === $("class").value) && (!answers || answers(item.vlm.map(entry => entry[1])))
+    && (!limit || item.scores[$("method").value][+$("scope").value] <= limit);
+}
+function render() {
+  order = data.items.filter(matches);
+  if (!data.blind) {
+    const name = $("method").value, scope = +$("scope").value;
+    order.sort((a, b) => a.scores[name][scope] - b.scores[name][scope] || a.scores[name][1] - b.scores[name][1]);
+  }
+  if (!order.includes(active)) active = order[0] || null;
+  $("list").replaceChildren(...order.slice(0, shown).map(card));
+  if (!order.length) $("list").textContent = "No images match these filters.";
+  finishList();
+  count();
+}
+function finishList() {
+  $("more").hidden = order.length <= shown;
+  $("end").textContent = order.length && order.length <= shown ? "End of the list." : "";
+}
+function extend(size) {
+  if (size <= shown) return;
+  $("list").append(...order.slice(shown, size).map(card));
+  shown = size;
+  finishList();
+}
+function activate(item, scroll = true) {
+  if (!item) return;
+  const index = order.indexOf(item);
+  if (index >= shown) extend(index + PAGE_SIZE);
+  if (item !== active) { nodeOf(active)?.classList.remove("active"); active = item; }
+  const node = nodeOf(item);
+  node?.classList.add("active");
+  if (scroll) node?.scrollIntoView({ block: "start" });
+}
+function step(by) { activate(order[Math.min(order.length - 1, Math.max(0, order.indexOf(active) + by))]); }
+function nextOpen() {
+  const start = order.indexOf(active), open = [...order.slice(start + 1), ...order.slice(0, start + 1)].find(item => !label(item));
+  if (open) activate(open); else $("message").textContent = "Every image in this list has been judged. Export the CSV when you are done.";
+}
+function zoom(item) {
+  const image = $("large").querySelector("img");
+  image.src = "data:image/jpeg;base64," + item.image; image.alt = item.class;
+  $("large").showModal();
+}
+
+// --- CSV ---
+const FIELD = { image_sha256: "sha", class_id: "class_id", assigned_class: "class", image_path: "path" };
+const NOTE = { annotation: "label", issue: "issue", corrected_class: "corrected", comment: "comment", annotated_at: "at" };
+function exportCsv() {
+  const quote = value => {
+    const text = String(value ?? "");
+    return '"' + (/^[=+\-@]/.test(text) ? "'" + text : text).replaceAll('"', '""') + '"';
+  };
+  const lines = [data.columns];
+  for (const item of data.items) if (notes[item.key])
+    lines.push(data.columns.map(name => name === "dataset" ? data.dataset : name in FIELD ? item[FIELD[name]] : name in NOTE ? notes[item.key][NOTE[name]] : ""));
+  const url = URL.createObjectURL(new Blob(["\ufeff" + lines.map(line => line.map(quote).join(",")).join("\r\n") + "\r\n"], { type: "text/csv" }));
+  element("a", { href: url, download: data.export }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  $("message").textContent = `Exported ${lines.length - 1} annotations.`;
+}
+function parseCsv(text) {
+  text = text.replace(/^\ufeff/, "");
+  const first = text.split("\n", 1)[0], separator = first.split(";").length > first.split(",").length ? ";" : ",";
+  const rows = [[""]]; let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], row = rows.at(-1);
+    if (quoted) { if (c !== '"') row[row.length - 1] += c; else if (text[i + 1] === '"') { row[row.length - 1] += c; i++; } else quoted = false; }
+    else if (c === '"') quoted = true;
+    else if (c === separator) row.push("");
+    else if (c === "\n") rows.push([""]);
+    else if (c !== "\r") row[row.length - 1] += c;
+  }
+  const names = rows.shift();
+  return rows.filter(row => row.some(Boolean)).map(row => Object.fromEntries(names.map((name, i) => [name, row[i] || ""])));
+}
+function importCsv(text) {
+  const byKey = new Map(data.items.map(item => [item.key, item]));
+  const byPath = new Map(data.items.filter(item => item.path).map(item => [item.path + "\n" + item.class, item]));
+  let added = 0, same = 0, conflicts = 0, unknown = 0;
+  for (const row of parseCsv(text)) {
+    const item = row.image_sha256 ? byKey.get(`${row.image_sha256}:${row.class_id}`) : byPath.get(row.image_path + "\n" + row.assigned_class);
+    const name = data.labels.find(entry => entry.toLowerCase() === (row.annotation || "").toLowerCase());
+    if (!item || !name) { unknown++; continue; }
+    const note = { label: name, issue: row.issue || "", corrected: row.corrected_class || "", comment: (row.comment || "").replace(/^'(?=[=+\-@])/, ""), at: row.annotated_at || "" };
+    if (!label(item)) { notes[item.key] = note; added++; }
+    else if (label(item) === name) same++;
+    else conflicts++;  // the note in this browser stays
+  }
+  save(); render();
+  $("message").textContent = `Imported ${added}. Already here: ${same}. Different from your note, not changed: ${conflicts}. Not on this page: ${unknown}.`;
+}
+
+// --- Start ---
+document.body.classList.toggle("blind", data.blind);
+document.querySelectorAll(".open-only").forEach(node => { node.hidden = data.blind; });
+document.querySelectorAll(".blind-only").forEach(node => { node.hidden = !data.blind; });
+document.querySelectorAll(".models-only").forEach(node => { node.hidden = !hasModels; });
+$("status").querySelector("[value=before]").hidden = !data.items.some(item => item.before);
+for (const [value, title] of Object.entries(data.methods || {})) $("method").append(element("option", { value }, title));
+if (data.start) $("method").value = data.start;
+if (!data.blind) [...new Set(data.items.map(item => item.class))].sort().forEach(name => $("class").append(element("option", { value: name }, name)));
+data.classes.forEach(name => $("names").append(element("option", { value: name })));
+$("part").textContent = data.part;
+const preset = new URLSearchParams(location.hash.slice(1)).get("models");  // review.html#models=disagree
+if (hasModels && preset in MODEL_FILTERS) { $("models").value = preset; $("details").checked = true; }
+for (const id of ["method", "scope", "class", "status", "models", "limit", "details"])
+  $(id).addEventListener("change", () => { shown = PAGE_SIZE; render(); if (id !== "details") scrollTo(0, 0); });
+$("more").addEventListener("click", () => extend(shown + PAGE_SIZE));
+new IntersectionObserver(entries => { if (entries[0].isIntersecting && !$("more").hidden) extend(shown + PAGE_SIZE); }, { rootMargin: "600px" }).observe($("more"));
+$("next").addEventListener("click", nextOpen);
+$("export").addEventListener("click", exportCsv);
+$("import").addEventListener("click", () => $("file").click());
+$("file").addEventListener("change", async () => { if ($("file").files[0]) importCsv(await $("file").files[0].text()); $("file").value = ""; });
+$("large").addEventListener("click", () => $("large").close());
+const KEYS = [["1–6", "judge and go to the next image"], ["↓ or J, ↑ or K", "next, previous image"], ["N", "next open image"], ["Space or Z", "enlarge"],
+  ["C", "write a comment"], ["Backspace", "clear"], ["Esc", "leave a text field"], ["?", "this list"]];
+$("keylist").append(...KEYS.flatMap(([key, text]) => [element("kbd", {}, key), " " + text, element("br")]));
+$("help").addEventListener("click", () => $("keys").showModal());
+addEventListener("keydown", event => {
+  const typing = event.target.matches("input[type=text], input[type=number], select, textarea");
+  if (typing) { if (event.key === "Escape") event.target.blur(); return; }
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if ($("large").open) { if ([" ", "z", "Z", "Escape"].includes(event.key)) { event.preventDefault(); $("large").close(); } return; }
+  if ($("keys").open || !active) return;
+  const number = +event.key, key = event.key.toLowerCase(), control = event.target.matches("button, input, a");
+  if (number >= 1 && number <= data.labels.length) { const item = active; change(item, { label: data.labels[number - 1] }); redraw(item); step(1); }
+  else if (key === "j" || key === "arrowdown") step(1);
+  else if (key === "k" || key === "arrowup") step(-1);
+  else if (key === "n") nextOpen();
+  else if (key === "z" || key === " " && !control) zoom(active);
+  else if (key === "c") nodeOf(active)?.querySelector(".comment").focus();
+  else if (key === "backspace") { delete notes[active.key]; save(); redraw(active); }
+  else if (key === "?") $("keys").showModal();
+  else if ((key === "arrowleft" || key === "arrowright") && event.target.matches("input[type=radio]")) ;  // would change the judgement
+  else return;
+  event.preventDefault();
+});
+new ResizeObserver(() => document.documentElement.style.setProperty("--header", document.querySelector("header").offsetHeight + 8 + "px")).observe(document.querySelector("header"));
+render();
+</script>
+</body>
+</html>

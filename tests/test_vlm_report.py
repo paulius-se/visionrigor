@@ -3,9 +3,9 @@ import csv
 import pytest
 from conftest import MODEL, FakeClient
 
-import benchmark as bm
-import dataset as ds
-import evaluate as ev
+from visionrigor import dataset as ds
+from visionrigor.vlm import benchmark as bm
+from visionrigor.vlm import evaluate as ev
 
 LABELS = ["apple", "banana", "granny smith"]
 

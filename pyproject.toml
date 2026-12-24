@@ -1,21 +1,40 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "visionrigor"
-version = "0.0.1"
-description = "Feasibility benchmark of local vision-language models for image dataset auditing"
+description = "Fast, local-first quality auditing for computer vision datasets"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["pillow>=10.1"]
+dynamic = ["version"]
+dependencies = ["numpy>=1.26", "pillow>=10.1"]
+keywords = ["computer vision", "dataset", "data quality", "label errors", "duplicates"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+embeddings = ["torch>=2.4", "transformers>=5"]
+dev = ["build", "pytest>=8"]
 
-[tool.setuptools]
-py-modules = ["benchmark", "dataset", "evaluate", "ollama_client"]
+[project.scripts]
+visionrigor = "visionrigor.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "visionrigor.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+visionrigor = ["templates/*.html", "vlm/prompts/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = ["src", "scripts"]
+addopts = "-m 'not integration'"
+markers = ["integration: uses the real embedding model, which must be on this computer (run with: pytest -m integration)"]

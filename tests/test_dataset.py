@@ -3,7 +3,7 @@ import io
 import pytest
 from PIL import Image
 
-import dataset as ds
+from visionrigor import dataset as ds
 
 
 def png(size, mode="RGB", color="red", **save):
