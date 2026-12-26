@@ -174,16 +174,23 @@ def write_blind_review(run: Run, directory: Path, *, top: int, control: int, see
             raise ds.DatasetError(f"{directory / SELECTION} holds a different selection. Finish that review first, or use another --output")
     write_csv(directory / SELECTION, selection)
     shown = [r for r in selection if not r["previous_annotation"]]
-    # Only what the reviewer may see. Not even file names, which can contain the class.
+    write_blind_page(run, shown, directory / BLIND_PAGE)
+    return len(shown), len(selection) - len(shown)
+
+
+def write_blind_page(run: Run, rows: list[dict], path: Path) -> None:
+    """These images in this order. The page holds only what the reviewer may see.
+
+    Not even file names, which can contain the class.
+    """
     items = [
         {"key": _identity(r), "sha": r["image_sha256"], "class_id": r["class_id"], "class": r["assigned_class"], "image": picture(run.root / r["image_path"], PICTURE)}
-        for r in shown
+        for r in rows
     ]  # fmt: skip
     common = _common(run)
     mark = hashlib.sha256("".join(i["key"] for i in items).encode()).hexdigest()[:8]
     data = common | {"blind": True, "items": items, "pictures": {}, "part": "", "storage": f"{common['storage']}:blind:{mark}", "export": f"annotations_{run.dataset}_blind.csv"}
-    _write(directory / BLIND_PAGE, f"Blind review: {run.dataset}", data)
-    return len(items), len(selection) - len(items)
+    _write(path, f"Blind review: {run.dataset}", data)
 
 
 # --- Command line ----------------------------------------------------------------

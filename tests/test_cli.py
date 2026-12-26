@@ -15,7 +15,7 @@ def test_help_and_mistakes(capsys):
     assert cli.main(["nonsense"]) == 2 and cli.main(["vlm", "nonsense"]) == 2
     assert cli.main(["audit", "/does/not/exist"]) == 2
     assert "error: dataset directory not found" in capsys.readouterr().err
-    for command in (["audit"], ["review"], ["evaluate"], ["compare"], ["demo"], ["vlm", "run"], ["vlm", "report"]):
+    for command in (["audit"], ["review"], ["evaluate"], ["compare"], ["filter"], ["demo"], ["vlm", "run"], ["vlm", "report"]):
         with pytest.raises(SystemExit) as stop:
             cli.main([*command, "--help"])
         assert stop.value.code == 0
@@ -34,6 +34,7 @@ def test_whole_workflow_on_the_demo(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("visionrigor.audit.DinoEncoder", lambda *a: FakeEncoder())
     monkeypatch.setattr("visionrigor.compare.DinoEncoder", lambda *a: FakeEncoder())
+    monkeypatch.setattr("visionrigor.filtering.DinoEncoder", lambda *a: FakeEncoder())
     assert cli.main(["demo", "data"]) == 0
     assert cli.main(["audit", "data/train"]) == 0
     assert cli.main(["review", "results/run_001", "--blind", "--top", "10", "--control", "10"]) == 0
@@ -45,13 +46,17 @@ def test_whole_workflow_on_the_demo(tmp_path, monkeypatch, capsys):
     with open(tmp_path / "results/compare_001/pairs.csv", newline="") as handle:
         kinds = [r["match_type"] for r in csv.DictReader(handle)]
     assert kinds.count("exact_file") == 3 and kinds.count("near_identical") == 3
+    pytest.importorskip("torch")
+    assert cli.main(["filter", "data/test", "--reference", "data/train"]) == 0
+    with open(tmp_path / "results/filter_001/filter_excluded.csv", newline="") as handle:
+        assert len(list(csv.DictReader(handle))) == 6  # the copies found above
     assert not list((tmp_path / "data").rglob("*.html"))  # nothing is written into the dataset
 
 
 def test_nothing_but_audits_needs_torch(tmp_path):
     """Importing every module must not load torch, transformers or a network client for models."""
     code = (
-        "import sys, visionrigor.cli, visionrigor.audit, visionrigor.compare, visionrigor.evaluation, visionrigor.demo, visionrigor.vlm.benchmark;"
+        "import sys, visionrigor.cli, visionrigor.audit, visionrigor.compare, visionrigor.filtering, visionrigor.evaluation, visionrigor.demo, visionrigor.vlm.benchmark;"
         "sys.exit(any(name in sys.modules for name in ('torch', 'transformers', 'huggingface_hub')))"
     )
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0

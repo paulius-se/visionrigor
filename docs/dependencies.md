@@ -35,7 +35,7 @@ not reused.
 | Step | Network |
 |---|---|
 | `pip install` | package index |
-| First audit with `--download-model` | Hugging Face, to fetch the weights. Without a login, with telemetry turned off |
+| First audit or filter with `--download-model` | Hugging Face, to fetch the weights. Without a login, with telemetry turned off |
 | Every later audit, and all other commands | none |
 | Review pages | none. Their security policy blocks all requests |
 | `visionrigor vlm` | the local Ollama server only |
@@ -48,6 +48,7 @@ Inference runs on your computer, on the CPU or GPU.
 |---|---|
 | Result directory | tables with file names, pages with pictures, settings with the path of the dataset |
 | `embedding_cache/` next to it, or `--cache` | embeddings, and miniatures of 16 x 16 pixels for finding copies, by content hash |
+| `visionrigor filter` | the lists in the result directory. The trained classifier is not stored, it is trained again in every run |
 | Browser storage | your notes, until you clear the data of the browser |
 
 Everything in this table is private if your dataset is.

@@ -7,7 +7,8 @@ VisionRigor ranks the images of a labelled classification dataset by how unusual
 class. You look through the top of that list and decide.
 
 - **Local.** Images never leave your computer. No account, no API key, no telemetry.
-- **No training, no language model.** One small pretrained vision model computes image embeddings.
+- **No training, no language model.** One small pretrained vision model computes image embeddings. Only
+  the optional automatic filter trains something: a small linear classifier, on your computer.
 - **A person decides.** VisionRigor puts images in a useful order for review. It does not prove
   that a label is right or wrong, and it never changes your dataset.
 
@@ -82,6 +83,7 @@ columns `class_id,description`. Semicolons work as well.
 | `visionrigor review RUN` | Write another page: `--select apple`, `--top-k 500`, `--per-class`, or `--blind` |
 | `visionrigor evaluate RUN --annotations FILE...` | Merge annotations, compare them with the ranking |
 | `visionrigor compare A B` | Find the same or nearly the same images in two splits |
+| `visionrigor filter DATASET` | Optional: sort all images into keep, possible mislabel and unsure, and list the most suspicious ones |
 | `visionrigor demo DIR` | Draw the synthetic dataset |
 
 ```bash
@@ -91,6 +93,8 @@ visionrigor audit ./dataset --device cpu                 # or mps, cuda. Default
 visionrigor audit ./dataset --images-per-class 200       # a reproducible random subset
 visionrigor audit ./dataset --batch-size 8 --cooldown 0.2 --max-runtime 30   # go easy on a laptop
 visionrigor compare ./train ./test --no-embeddings       # copies only, no model needed
+visionrigor filter ./dataset --reference ./train         # judge with a classifier trained on other data
+visionrigor filter ./dataset --set-aside 2               # a review budget of 2% instead of 1%
 ```
 
 `visionrigor COMMAND --help` lists all options.
@@ -179,6 +183,56 @@ image and its class folder, so it stays valid if files are renamed or the datase
 The merged annotations are saved as `annotations_merged.csv`. See
 [docs/annotation-format.md](docs/annotation-format.md) for the columns.
 
+## Automatic filtering (optional)
+
+`audit` sorts images for a person. If a dataset is too large for that, `filter` makes a decision for
+every image:
+
+```bash
+visionrigor filter ./dataset                        # learns from the dataset itself
+visionrigor filter ./dataset --reference ./train    # learns from another dataset
+```
+
+A linear classifier is trained on the embeddings and the labels as they are. It never judges an
+image it was trained on: without a reference, the dataset is split into five parts, and each part is
+judged by a classifier trained on the other four. Copies of a picture always stay in the same part.
+Images that are also in the reference are left out and listed in `filter_excluded.csv`.
+
+| Decision | Meaning | List |
+|---|---|---|
+| `KEEP` | the classifier predicts the assigned class with at least 0.90 | `filter_keep.csv` |
+| `POSSIBLE_MISLABEL` | it predicts another class with at least 0.90 | `filter_possible_mislabel.csv` |
+| `UNSURE` | everything else, and classes with fewer than five training examples | `filter_unsure.csv` |
+
+`--keep-confidence` and `--mislabel-confidence` change the two limits. Each list has the assigned and
+the predicted class, the probability of both, the reason, and three ranks: the one of the audit
+(`anomaly_rank`), the one by probability of the assigned class (`classifier_rank`), and the mean of
+both (`overall_rank`). No image is moved, changed or relabelled. The same data and settings give the
+same lists.
+
+`--set-aside PERCENT` is a budget for review or exclusion. That share of the images, first by
+`overall_rank`, is also written to `filter_set_aside.csv`, whatever their decision. You choose how many
+images you can look at, or can afford to lose. The default of 1% is an arbitrary starting point. It says
+nothing about how many labels are wrong in your dataset, and it is not a share that can be left out
+unseen in general: the list can contain correct images, and mistakes remain outside it. Look through it
+before you decide. Images of classes with fewer than five training examples are never set aside.
+
+Before you use the lists, consider:
+
+- **Do not relabel images automatically with the predicted class.** The classifier can be confident and
+  wrong, for example with look-alike classes or several objects in one picture. Check
+  `POSSIBLE_MISLABEL` by eye.
+- **Correct but difficult images are lost** if you leave out `UNSURE` or the set-aside list. Unusual
+  views, rare varieties and look-alike classes often end up there. Without them a training set is less
+  diverse, and a model trained on it may generalize worse. `summary.md` shows how much every class loses.
+- **It was not measured whether excluding images improves a trained model.** Compare both versions on a
+  test set that was checked by a person and not filtered.
+- **Do not filter a test set and then compare accuracies.** Without difficult images every model looks better.
+- **The probabilities are the confidence of the classifier, not calibrated.** 0.90 does not mean that
+  90% of the labels are right. Check a random sample of `KEEP` to learn how many errors are left.
+- The classifier learns from your labels, including the wrong ones. If a class is mislabelled
+  systematically, it learns the mistake.
+
 ## Copies in train and test
 
 `visionrigor compare` separates four kinds of match:
@@ -249,7 +303,7 @@ python -m build && python scripts/check_privacy.py --dist dist/*
 ```
 
 ```
-src/visionrigor/    audit, review, evaluate, compare, demo. vlm/ is the experimental part
+src/visionrigor/    audit, review, evaluate, compare, filter, demo. vlm/ is the experimental part
 tests/              fast tests with generated images
 scripts/            repository checks
 docs/               formats, dependencies, vision-language benchmark

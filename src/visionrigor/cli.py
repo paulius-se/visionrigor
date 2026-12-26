@@ -15,6 +15,7 @@ Everything runs on this computer.
   review RUN                  another review page: one class, single images, or a blind review
   evaluate RUN --annotations  compare human annotations with the ranking
   compare A B                 look for the same images in two splits, such as train and test
+  filter DATASET              optional: sort images into keep, possible mislabel and unsure
   demo DIR                    draw a synthetic dataset with planted problems
 
   vlm run | report            experimental: check labels with local vision-language models
@@ -43,6 +44,8 @@ def main(argv: list[str] | None = None) -> int:
         from visionrigor.evaluation import main as start
     elif command == "compare":
         from visionrigor.compare import main as start
+    elif command == "filter":
+        from visionrigor.filtering import main as start
     elif command == "demo":
         from visionrigor.demo import main as start
     elif command == "vlm run":

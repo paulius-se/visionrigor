@@ -16,6 +16,7 @@ embedding_cache/
 annotations_*.csv
 blind_review*
 anomaly_scores*.csv
+filter_*.csv
 
 # Pictures do not belong in this repository. Examples are drawn by scripts.
 *.jpg

@@ -285,7 +285,7 @@ def prepare_output(directory: Path, identity: dict, kind: str) -> Path:
             existing = json.loads((directory / "config.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             existing = {}
-        fields = ("source_experiment", "source_directory", "images_per_class", "seed", "side_a", "side_b")
+        fields = ("source_experiment", "source_directory", "reference_directory", "images_per_class", "seed", "side_a", "side_b")
         if existing.get("kind") != kind or {k: existing[k] for k in fields if k in existing} != identity:
             raise ds.DatasetError(f"{directory} already holds something else")
     directory.mkdir(parents=True, exist_ok=True)

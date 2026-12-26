@@ -30,7 +30,7 @@ FORBIDDEN_FOLDERS = ("local", "results", "datasets", "dataset", "cache", "report
 FORBIDDEN_FILES = [
     (r"\.(jpe?g|png|webp|gif|bmp|tiff?|heic|avif|dng)$", "image file"),
     (r"\.(npz|npy|parquet|pkl|pickle|pt|pth|safetensors|onnx|bin|jsonl|sqlite3?|db)$", "embeddings, model weights or stored results"),
-    (r"(^|/)(annotations?_|blind_review|anomaly_scores|class_summary|confusions|duplicates|pairs|predictions)[^/]*\.(csv|json|html|md)$", "generated result"),
+    (r"(^|/)(annotations?_|blind_review|anomaly_scores|class_summary|confusions|duplicates|pairs|predictions|filter_)[^/]*\.(csv|json|html|md)$", "generated result"),
     (r"(^|/)(review|pairs|evaluation|neighbours)[^/]*\.(html|json)$", "generated report"),
     (r"(^|/)(\.env[^/]*|id_[a-z0-9]+|[^/]*\.pem|[^/]*\.key|credentials[^/]*|secrets?\.[^/]*)$", "possible credentials"),
     (r"(^|/)\.DS_Store$", "system file with folder names"),
