@@ -65,7 +65,7 @@ def test_second_run_uses_the_cache_and_other_datasets_are_refused(shapes, audite
         audit.run(audit.parse_args([str(other), "--output", str(foreign)]), never)
 
 
-def test_time_limit_keeps_finished_parts(shapes, tmp_path):
+def test_time_limit_keeps_finished_parts(shapes, tmp_path, ticking_clock):
     output = tmp_path / "results" / "audit"
     args = audit.parse_args([str(shapes), "--output", str(output), "--max-runtime", "1e-9"])
     assert audit.run(args, FakeEncoder) == 1

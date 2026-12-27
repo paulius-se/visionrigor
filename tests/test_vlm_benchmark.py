@@ -236,7 +236,7 @@ def test_unreadable_and_changed_images_are_recorded_without_a_request(experiment
     assert len(client.calls) == 12
 
 
-def test_time_limit_stops_cleanly(experiment):
+def test_time_limit_stops_cleanly(experiment, ticking_clock):
     client = FakeClient(lambda prompt, image: MATCH)
     directory = experiment(client)
     assert bm.run_experiment(directory, client, max_runtime_s=1e-9) is False

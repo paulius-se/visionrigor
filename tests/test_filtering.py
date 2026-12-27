@@ -232,7 +232,7 @@ def test_decisions():
     assert filtering.decide(np.zeros(6, int), probabilities, examples, 0.6, 0.6).tolist()[2:4] == [filtering.AGREES, filtering.OTHER]
 
 
-def test_time_limit_and_foreign_directories(tmp_path):
+def test_time_limit_and_foreign_directories(tmp_path, ticking_clock):
     data = make(tmp_path / "data", 0)
     assert start(data, "--output", tmp_path / "out", "--max-runtime", "1e-9") == 1
     assert json.loads((tmp_path / "out" / "config.json").read_text(encoding="utf-8"))["complete"] is False and not (tmp_path / "out" / "filter_keep.csv").exists()

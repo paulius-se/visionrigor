@@ -1,5 +1,7 @@
 import hashlib
+import itertools
 import json
+import time
 
 import numpy as np
 import pytest
@@ -69,6 +71,13 @@ class FakeEncoder:
             noise = np.random.default_rng(int(hashlib.sha256(image.tobytes()).hexdigest()[:8], 16)).normal(size=8)
             vectors.append(np.concatenate([np.array(image.resize((1, 1)).getpixel((0, 0))) / 25, noise * 0.2]))
         return unit(np.array(vectors))
+
+
+@pytest.fixture
+def ticking_clock(monkeypatch):
+    """Moves on by a second at every look. The real clock of Windows can stand still for 16 ms."""
+    seconds = itertools.count(1)
+    monkeypatch.setattr(time, "monotonic", lambda: next(seconds))
 
 
 @pytest.fixture
