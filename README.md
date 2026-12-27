@@ -23,19 +23,34 @@ class. You look through the top of that list and decide.
 
 ## Installation
 
-Python 3.11 or newer. From a copy of this repository:
+You need [Git](https://git-scm.com) and Python 3.11 or newer. Check the version first:
 
 ```bash
+python3 --version
+```
+
+The Python that Apple provides on a Mac is older. With it, the installation stops with a misleading
+message about a missing `setup.py`. Install a current version from
+[python.org](https://www.python.org/downloads/) or with `brew install python`, then open a new terminal.
+
+```bash
+git clone https://github.com/paulius-se/visionrigor.git
+cd visionrigor
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate        # on Windows: .venv\Scripts\activate
 pip install -e ".[embeddings]"
 ```
 
-The `embeddings` extra installs PyTorch and Transformers. Without it, you can still evaluate
-annotations and compare splits with `--no-embeddings`.
+In every new terminal, run the `activate` line again before you use `visionrigor`.
+
+The `embeddings` extra installs PyTorch and Transformers. This takes about 1 GB of disk space on a Mac,
+and can take several times as much on Linux, where PyTorch brings libraries for NVIDIA GPUs. Without the
+extra, you can still evaluate annotations and compare splits with `--no-embeddings`.
 
 The first audit needs the model weights (88 MB from Hugging Face). They are only downloaded if you
 allow it with `--download-model`. After that everything works offline.
+
+VisionRigor is developed and tested on macOS with Apple silicon. Linux and Windows are not tested yet.
 
 ## Quick start
 
@@ -54,12 +69,15 @@ Then your own dataset:
 visionrigor audit path/to/dataset
 ```
 
-Open `review.html` from the result directory in a browser, judge some images, click
-**Export CSV**, and evaluate:
+The audit prints where its results are, for the first one `results/run_001`. Open `review.html` from that
+directory in a browser, judge some images, click **Export CSV**, and evaluate:
 
 ```bash
-visionrigor evaluate results/run_001 --annotations ~/Downloads/annotations_*.csv
+visionrigor evaluate results/run_001 --annotations ~/Downloads/annotations_dataset_run_001.csv
 ```
+
+The name of the exported file contains the names of your dataset folder and of the result directory.
+Then continue with [a cleaner dataset](#from-the-review-to-a-cleaner-dataset).
 
 ## Dataset format
 
@@ -161,7 +179,7 @@ replaces an existing note that differs.
 
 ```bash
 visionrigor review results/run_001 --blind --top 50 --control 50
-visionrigor evaluate results/run_001 --annotations annotations_dataset_blind.csv
+visionrigor evaluate results/run_001 --annotations ~/Downloads/annotations_dataset_blind.csv
 ```
 
 The blind page mixes the highest-ranked images with random ones and does not say which is which.
@@ -183,6 +201,35 @@ image and its class folder, so it stays valid if files are renamed or the datase
 
 The merged annotations are saved as `annotations_merged.csv`. See
 [docs/annotation-format.md](docs/annotation-format.md) for the columns.
+
+## From the review to a cleaner dataset
+
+VisionRigor never changes your images, so this last step is yours. What usually makes sense:
+
+| Your answer | What to do |
+|---|---|
+| *Incorrect label* | Move the image to its correct class, or leave it out |
+| *Unassessable* | Leave it out. Such images can be useful for training a model that rejects bad input |
+| *Ambiguous* | Decide on one rule for the whole class, then apply it to all similar images |
+| *Correct label* | Keep it, even if it looks unusual. Rare views make a dataset better |
+
+This script makes a copy of the dataset without the wrong and the unassessable images. The original stays
+as it is:
+
+```python
+import csv, shutil
+from pathlib import Path
+
+shutil.copytree("dataset", "dataset_clean")
+with open("results/run_001/evaluation/annotations_merged.csv", newline="", encoding="utf-8") as file:
+    for row in csv.DictReader(file):
+        if row["annotation"] in ("Incorrect label", "Unassessable"):
+            Path("dataset_clean", row["image_path"]).unlink()
+```
+
+Then audit `dataset_clean`. That is quick, because the embeddings are cached. If wrong labels still turn up
+at the top, review more images with `visionrigor review results/run_002 --top-k 500`. Whether the cleaner
+dataset gives a better model can only be shown by a test set that was checked by a person.
 
 ## Automatic filtering (optional)
 

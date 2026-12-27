@@ -28,7 +28,7 @@ from visionrigor import __version__
 from visionrigor import consistency as cs
 from visionrigor import dataset as ds
 from visionrigor import duplicates as dup
-from visionrigor.audit import Source, add_embedding_options, check_embedding_options, positions, prepare_output
+from visionrigor.audit import Source, add_embedding_options, check_embedding_options, positions, prepare_output, release_if_model_fails
 from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, EmbeddingError, extract, peak_memory
 from visionrigor.text import duration, next_directory, percent, share, table, write_csv, write_json
 
@@ -345,8 +345,9 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
     files = {sha: path for source in sources for sha, path in source.files().items()}
     store = args.cache or directory.parent / "embedding_cache"
     cache, prints = EmbeddingCache(store), dup.FingerprintCache(store)
-    errors, complete = extract(files, cache, make_encoder or (lambda: DinoEncoder(args.device, args.download_model)),
-                               batch_size=args.batch_size, cooldown=args.cooldown, deadline=deadline, prints=prints)  # fmt: skip
+    with release_if_model_fails(directory):
+        errors, complete = extract(files, cache, make_encoder or (lambda: DinoEncoder(args.device, args.download_model)),
+                                   batch_size=args.batch_size, cooldown=args.cooldown, deadline=deadline, prints=prints)  # fmt: skip
     if not complete:
         print("Time limit reached. Embeddings are cached, so running the same command with this --output continues.")
         return 1

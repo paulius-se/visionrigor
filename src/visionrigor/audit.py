@@ -14,6 +14,7 @@ import platform
 import sys
 import time
 from collections import Counter
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,7 +24,7 @@ from visionrigor import __version__, corruption
 from visionrigor import consistency as cs
 from visionrigor import dataset as ds
 from visionrigor import duplicates as dup
-from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, extract, peak_memory
+from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, EmbeddingError, extract, peak_memory
 from visionrigor.review import write_review
 from visionrigor.runs import KIND, NEIGHBOURS, SCORES, Run
 from visionrigor.text import duration, next_directory, share, table, write_csv, write_json
@@ -292,6 +293,19 @@ def prepare_output(directory: Path, identity: dict, kind: str) -> Path:
     return directory
 
 
+@contextmanager
+def release_if_model_fails(directory: Path):
+    """Without the model there is no result. Remove the empty directory, so that the next try gets the same name."""
+    try:
+        yield
+    except EmbeddingError:
+        if {p.name for p in directory.iterdir()} <= {"config.json"}:
+            with suppress(OSError):
+                (directory / "config.json").unlink(missing_ok=True)
+                directory.rmdir()
+        raise
+
+
 def run(args: argparse.Namespace, make_encoder=None) -> int:
     began, deadline = time.perf_counter(), time.monotonic() + args.max_runtime * 60
     timings: dict[str, float] = {}
@@ -353,8 +367,9 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
         lap("Cache loading")
         files = source.files()
         logged = len(cache.runs())
-        errors, complete = extract(files, cache, make_encoder or (lambda: DinoEncoder(args.device, args.download_model)),
-                                   batch_size=args.batch_size, cooldown=args.cooldown, deadline=deadline, prints=prints)  # fmt: skip
+        with release_if_model_fails(directory):
+            errors, complete = extract(files, cache, make_encoder or (lambda: DinoEncoder(args.device, args.download_model)),
+                                       batch_size=args.batch_size, cooldown=args.cooldown, deadline=deadline, prints=prints)  # fmt: skip
         lap("Embeddings")
         if len(cache.runs()) > logged:
             data["extraction"] = record = cache.runs()[-1]

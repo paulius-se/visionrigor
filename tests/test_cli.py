@@ -8,11 +8,16 @@ import pytest
 from conftest import FakeEncoder
 
 from visionrigor import cli, demo
+from visionrigor.embeddings import EmbeddingError
 
 
 def test_help_and_mistakes(capsys):
     assert cli.main(["--help"]) == 0 and cli.main([]) == 2 and cli.main(["--version"]) == 0
     assert cli.main(["nonsense"]) == 2 and cli.main(["vlm", "nonsense"]) == 2
+    capsys.readouterr()
+    assert cli.main(["vlm"]) == 2 and cli.main(["vlm", "--help"]) == 0
+    shown = capsys.readouterr()
+    assert shown.out.count("vlm report ") == 2 and not shown.err
     assert cli.main(["audit", "/does/not/exist"]) == 2
     assert "error: dataset directory not found" in capsys.readouterr().err
     for command in (["audit"], ["review"], ["evaluate"], ["compare"], ["filter"], ["demo"], ["vlm", "run"], ["vlm", "report"]):
@@ -51,6 +56,28 @@ def test_whole_workflow_on_the_demo(tmp_path, monkeypatch, capsys):
     with open(tmp_path / "results/filter_001/filter_excluded.csv", newline="") as handle:
         assert len(list(csv.DictReader(handle))) == 6  # the copies found above
     assert not list((tmp_path / "data").rglob("*.html"))  # nothing is written into the dataset
+
+
+def test_a_start_without_the_model_uses_no_number(tmp_path, monkeypatch, capsys):
+    def no_model(*_):
+        raise EmbeddingError("cannot load the model")
+
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["demo", "data"]) == 0
+    for module in ("audit", "compare", "filtering"):
+        monkeypatch.setattr(f"visionrigor.{module}.DinoEncoder", no_model)
+    commands = {"run": ["audit", "data/train"], "compare": ["compare", "data/train", "data/test"], "filter": ["filter", "data/train"]}
+    for command in commands.values():
+        assert cli.main(command) == 2
+    assert "error: cannot load the model" in capsys.readouterr().err
+    assert not [p.name for p in (tmp_path / "results").glob("*_0*")]
+    # A directory with results of an earlier run is never removed.
+    monkeypatch.setattr("visionrigor.audit.DinoEncoder", lambda *a: FakeEncoder())
+    assert cli.main(["audit", "data/test"]) == 0
+    before = {p: p.read_bytes() for p in (tmp_path / "results/run_001").iterdir() if p.name != "config.json"}
+    monkeypatch.setattr("visionrigor.audit.DinoEncoder", no_model)
+    assert cli.main(["audit", "data/test", "--output", "results/run_001", "--cache", "other_cache"]) == 2
+    assert before and all(p.read_bytes() == data for p, data in before.items())
 
 
 def test_nothing_but_audits_needs_torch(tmp_path):

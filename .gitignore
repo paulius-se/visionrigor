@@ -2,6 +2,7 @@
 /local/
 /datasets/
 /dataset/
+/demo_data/
 /results/*
 !/results/.gitkeep
 /cache/

@@ -18,7 +18,7 @@ import numpy as np
 from visionrigor import __version__
 from visionrigor import dataset as ds
 from visionrigor import duplicates as dup
-from visionrigor.audit import add_embedding_options, check_embedding_options, prepare_output
+from visionrigor.audit import add_embedding_options, check_embedding_options, prepare_output, release_if_model_fails
 from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, extract, peak_memory
 from visionrigor.review import SMALL, picture
 from visionrigor.text import duration, next_directory, share, table, write_csv, write_json
@@ -132,8 +132,9 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
     prints, vectors = dup.FingerprintCache(store), None
     if not args.no_embeddings:
         cache = EmbeddingCache(store)
-        errors, complete = extract(files, cache, make_encoder or (lambda: DinoEncoder(args.device, args.download_model)),
-                                   batch_size=args.batch_size, cooldown=args.cooldown, deadline=deadline, prints=prints)  # fmt: skip
+        with release_if_model_fails(directory):
+            errors, complete = extract(files, cache, make_encoder or (lambda: DinoEncoder(args.device, args.download_model)),
+                                       batch_size=args.batch_size, cooldown=args.cooldown, deadline=deadline, prints=prints)  # fmt: skip
         notes += [f"{files[sha].name} was left out: {error}" for sha, error in errors.items()]
         lap("Loading or computing embeddings")
         if not complete:

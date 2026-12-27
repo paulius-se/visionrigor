@@ -22,6 +22,15 @@ Everything runs on this computer.
 
 visionrigor COMMAND --help shows the options of a command."""
 
+VLM_USAGE = """usage: visionrigor vlm run | report [options]
+
+Experimental: check labels with local vision-language models. Needs Ollama, see docs/vlm-benchmark.md.
+
+  vlm run       show images to the models and measure their answers
+  vlm report    build the report of an experiment again
+
+visionrigor vlm run --help shows the options of a command."""
+
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
@@ -33,7 +42,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     command, rest = argv[0], argv[1:]
     if command == "vlm":
-        command, rest = f"vlm {rest[0]}" if rest else "vlm", rest[1:]
+        if not rest or rest[0] in ("-h", "--help", "help"):
+            print(VLM_USAGE)
+            return 0 if rest else 2
+        command, rest = f"vlm {rest[0]}", rest[1:]
 
     # Imported late, so that --help is fast and a command only needs its own dependencies.
     if command == "audit":
