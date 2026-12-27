@@ -95,6 +95,7 @@ visionrigor audit ./dataset --batch-size 8 --cooldown 0.2 --max-runtime 30   # g
 visionrigor compare ./train ./test --no-embeddings       # copies only, no model needed
 visionrigor filter ./dataset --reference ./train         # judge with a classifier trained on other data
 visionrigor filter ./dataset --set-aside 2               # a review budget of 2% instead of 1%
+visionrigor filter ./dataset --order combined            # most suspicious: unlikely label and unusual look
 ```
 
 `visionrigor COMMAND --help` lists all options.
@@ -205,13 +206,22 @@ Images that are also in the reference are left out and listed in `filter_exclude
 | `UNSURE` | everything else, and classes with fewer than five training examples | `filter_unsure.csv` |
 
 `--keep-confidence` and `--mislabel-confidence` change the two limits. Each list has the assigned and
-the predicted class, the probability of both, the reason, and two ranks. `classifier_rank` starts with
-the lowest probability of the assigned class and is the order of all lists. `anomaly_rank` is the rank
-of the audit, as a second opinion. No image is moved, changed or relabelled. The same data and settings
-give the same lists.
+the predicted class, the probability of both, the reason, and three ranks. No image is moved, changed or
+relabelled. The same data and settings give the same lists.
 
-`--set-aside PERCENT` is a budget for review or exclusion. That share of the images, first by
-`classifier_rank`, is also written to `filter_set_aside.csv`, whatever their decision. You choose how many
+`--order` decides which images count as most suspicious and come first in every list:
+
+| Order | Sorted by | First come images |
+|---|---|---|
+| `classifier` (default) | `classifier_rank` | whose assigned class got the lowest probability |
+| `combined` | `overall_rank` | that also look unusual for their class: the mean of `classifier_rank` and of `anomaly_rank`, the rank of the audit |
+
+Neither is best everywhere. On public datasets with labels checked by people, `combined` found more wrong
+labels among food photos from the web (Food-101N) with a budget of 2% or more, and `classifier` found
+more in the ImageNet validation set. The decisions are the same with both.
+
+`--set-aside PERCENT` is a budget for review or exclusion. That share of the images, first in
+the chosen order, is also written to `filter_set_aside.csv`, whatever their decision. You choose how many
 images you can look at, or can afford to lose. The default of 1% is an arbitrary starting point. It says
 nothing about how many labels are wrong in your dataset, and it is not a share that can be left out
 unseen in general: the list can contain correct images, and mistakes remain outside it. Look through it

@@ -4,8 +4,9 @@ A linear classifier learns the classes from the stored image embeddings and the 
 are. No image is judged by a classifier that was trained on it: without --reference the dataset
 is split into parts, and every part is judged by a classifier trained on the others.
 
-All lists start with the images whose assigned class got the lowest probability. The first ones are
-also written to a list of their own.
+All lists start with the most suspicious images: those whose assigned class got the lowest
+probability, or with --order combined those that also look unusual for their class. The first ones
+are also written to a list of their own.
 
 The result is a set of lists. No image is moved, changed, relabelled or deleted.
 """
@@ -35,6 +36,11 @@ KIND = "automatic_filter"
 KEEP, MISLABEL, UNSURE = DECISIONS = ("KEEP", "POSSIBLE_MISLABEL", "UNSURE")
 FILES = {KEEP: "filter_keep.csv", MISLABEL: "filter_possible_mislabel.csv", UNSURE: "filter_unsure.csv"}
 SET_ASIDE, EXCLUDED, CLASSES = "filter_set_aside.csv", "filter_excluded.csv", "filter_classes.csv"
+# What the lists are sorted by, and how the report describes it.
+ORDERS = {
+    "classifier": ("classifier_rank", "the lowest probability of the assigned class first"),
+    "combined": ("overall_rank", "the mean of the classifier rank and the anomaly rank of the audit"),
+}
 COPIES = ("exact_file", "identical_pixels", "near_identical")
 
 # Softmax regression on L2-normalized embeddings, trained on the CPU. Not tuned per dataset.
@@ -52,7 +58,7 @@ DECISION = {AGREES: KEEP, OTHER: MISLABEL, WEAK: UNSURE, DOUBT: UNSURE, FEW: UNS
 
 COLUMNS = [
     "decision", "reason", "image_path", "image_sha256", "class_id", "assigned_class", "predicted_class",
-    "assigned_class_probability", "max_probability", "anomaly_rank", "classifier_rank", "set_aside",
+    "assigned_class_probability", "max_probability", "anomaly_rank", "classifier_rank", "overall_rank", "set_aside",
 ]  # fmt: skip
 
 WARNING = [
@@ -190,16 +196,23 @@ def decision_rows(data: Source, names: list[str], assigned: np.ndarray, probabil
     return rows
 
 
-def mark_set_aside(rows: list[dict], budget: float) -> None:
-    """Mark the first `budget` percent. The rows are in the order of `decision_rows`.
+def order_rows(rows: list[dict], order: str, budget: float) -> list[dict]:
+    """Add the overall rank, sort by the chosen order and mark the first `budget` percent.
 
-    Classes with too few training examples get a low probability only because they are small.
-    Their images are never set aside.
+    The overall rank is the mean of both ranks with equal weights. Classes with too few training
+    examples get a low probability only because they are small. Their images come last in the
+    overall rank and are never set aside.
     """
+    anomaly = {id(r): place for place, r in enumerate(sorted(rows, key=lambda r: r["anomaly_rank"]), start=1)}
+    overall = sorted(rows, key=lambda r: (r["reason"] == FEW, anomaly[id(r)] + r["classifier_rank"], r["anomaly_rank"]))
+    for place, row in enumerate(overall, start=1):
+        row["overall_rank"] = place
+    rows = sorted(rows, key=lambda r: r[ORDERS[order][0]])
     left = max(1, round(len(rows) * budget / 100)) if budget else 0
     for row in rows:
         row["set_aside"] = left > 0 and row["reason"] != FEW
         left -= row["set_aside"]
+    return rows
 
 
 def class_rows(rows: list[dict]) -> list[dict]:
@@ -238,12 +251,13 @@ def build_summary(config: dict, rows: list[dict], classes: list[dict], excluded:
     out += table(["Reason", "Images"], [[reason, n] for reason, n in Counter(r["reason"] for r in rows).most_common()])
     aside = [r for r in rows if r["set_aside"]]
     if aside:
+        rank, meaning = ORDERS[config["order"]]
         out += [f"## {next(section)}. Most suspicious images", "",
-                f"The first {len(aside)} images by classifier rank, the lowest probability of the assigned class first ({config['set_aside_percent']:g}% of the dataset), whatever their decision. They are in `{SET_ASIDE}`. "
+                f"The first {len(aside)} images by `{rank}`, {meaning} ({config['set_aside_percent']:g}% of the dataset), whatever their decision. They are in `{SET_ASIDE}`. "
                 "The share is a budget for review or exclusion that you choose, not an estimate of how many labels are wrong. The list can contain correct images, "
                 "and mistakes remain outside it. Leaving it out unseen is a decision to check on your own data first.", ""]  # fmt: skip
         out += table(["Rank", "Image", "Assigned class", "Predicted class", "Decision"],
-                     [[r["classifier_rank"], r["image_path"], r["assigned_class"], r["predicted_class"], r["decision"]] for r in aside[:20]])  # fmt: skip
+                     [[r[rank], r["image_path"], r["assigned_class"], r["predicted_class"], r["decision"]] for r in aside[:20]])  # fmt: skip
     out += [f"## {next(section)}. Classes", "", "Classes that lose most come first. The last two columns show how the mix of classes would change if only KEEP were used.", ""]
     out += table(["Class", "Images", "Set aside", *DECISIONS, "Kept", "Share before", "Share after"],
                  [[r["assigned_class"], r["images"], r["set_aside"], *(r[d.lower()] for d in DECISIONS), percent(r["kept_share"], 0), percent(r["share_of_dataset_before"]),
@@ -277,6 +291,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     add("--reference", type=Path, metavar="DIR", help="train the classifier on this dataset instead. Classes are matched by name")
     add("--keep-confidence", type=float, default=0.90, metavar="0-1", help="confidence needed for KEEP (default: %(default)s)")
     add("--mislabel-confidence", type=float, default=0.90, metavar="0-1", help="confidence needed for POSSIBLE_MISLABEL (default: %(default)s)")
+    add("--order", choices=ORDERS, default="classifier", help="most suspicious first: by the probability of the assigned class, or combined with how unusual the image looks (default: %(default)s)")
     add("--set-aside", type=float, default=1.0, metavar="PERCENT", help="budget for review or exclusion: list this share of the most suspicious images separately, 0 for none (default: %(default)g)")
     add("--output", type=Path, help="result directory (default: the next results/filter_NNN)")
     add("--class-map", type=Path, metavar="CSV", help="class_id,description: readable names for the class folders")
@@ -319,7 +334,7 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
     config = {
         "kind": KIND, "version": __version__, **identity, "dataset": data.name, "source_root": str(data.root),
         "created": datetime.now(UTC).isoformat(timespec="seconds"), "embedding_model": MODEL, "classifier": CLASSIFIER,
-        "keep_confidence": args.keep_confidence, "mislabel_confidence": args.mislabel_confidence, "set_aside_percent": args.set_aside, "fold_seed": args.seed,
+        "keep_confidence": args.keep_confidence, "mislabel_confidence": args.mislabel_confidence, "order": args.order, "set_aside_percent": args.set_aside, "fold_seed": args.seed,
         "anomaly_rank": {"combined_from": cs.COMBINED, "combined_weights": "equal"}, "complete": False,
         "platform": f"{platform.platform()} Python {platform.python_version()} numpy {np.__version__}",
     }  # fmt: skip
@@ -367,7 +382,7 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
     rows = decision_rows(data, names, assigned, probabilities, examples, anomaly, left_out, args.keep_confidence, args.mislabel_confidence)
     if not rows:
         raise ds.DatasetError("every picture of the dataset is also in the reference, so nothing can be judged independently")
-    mark_set_aside(rows, args.set_aside)
+    rows = order_rows(rows, args.order, args.set_aside)
     classes, aside = class_rows(rows), [r for r in rows if r["set_aside"]]
     for entry in classes:
         entry["set_aside"] = sum(r["assigned_class"] == entry["assigned_class"] for r in aside)

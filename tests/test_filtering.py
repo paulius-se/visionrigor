@@ -193,12 +193,35 @@ def test_the_most_suspicious_images_get_a_list(tmp_path):
             filtering.parse_args([str(data), "--set-aside", wrong])
 
 
-def test_images_are_set_aside_in_the_order_of_the_classifier():
-    # The anomaly rank says the opposite and does not count. The small class is skipped, the next image takes its place.
-    table = [{"anomaly_rank": 6 - c, "classifier_rank": c, "reason": reason} for c, reason in enumerate(("x", filtering.FEW, "x", "x", "x"), start=1)]
-    marked = lambda budget: filtering.mark_set_aside(table, budget) or [r["classifier_rank"] for r in table if r["set_aside"]]
-    assert marked(40) == [1, 3] and marked(100) == [1, 3, 4, 5]
-    assert marked(0.001) == [1] and marked(0) == []
+def test_orders():
+    # Anomaly ranks have gaps where copies were left out. Only their order counts.
+    table = [{"anomaly_rank": a, "classifier_rank": c, "reason": reason} for a, c, reason in
+             ((10, 1, "x"), (7, 2, filtering.FEW), (5, 3, "x"), (2, 4, "x"), (1, 5, "x"))]  # fmt: skip
+    ranks = lambda order, budget: [(r["classifier_rank"], r["overall_rank"], r["set_aside"]) for r in filtering.order_rows(table, order, budget)]
+    # Places by anomaly are 5, 4, 3, 2, 1. All sums are 6, so the anomaly rank decides, and the small class is last.
+    assert ranks("combined", 40) == [(5, 1, True), (4, 2, True), (3, 3, False), (1, 4, False), (2, 5, False)]
+    # The small class is skipped, the next image takes its place.
+    assert ranks("classifier", 40) == [(1, 4, True), (2, 5, False), (3, 3, True), (4, 2, False), (5, 1, False)]
+    count = lambda budget: [sum(r[2] for r in ranks(order, budget)) for order in filtering.ORDERS]
+    assert count(100) == [4, 4] and count(0.001) == [1, 1] and count(0) == [0, 0]
+
+
+def test_the_order_changes_the_sorting_and_nothing_else(tmp_path):
+    data = make(tmp_path / "data", 0)
+    paint(data / "apple" / "wrong.png", COLOURS["plum"], 7777)
+    lists = {}
+    for order, column in (("classifier", "classifier_rank"), ("combined", "overall_rank")):
+        start(data, "--output", tmp_path / order, "--order", order, "--set-aside", "10")
+        lists[order] = {name: rows(tmp_path / order / name) for name in (*filtering.FILES.values(), "filter_set_aside.csv")}
+        for table in lists[order].values():
+            assert [int(r[column]) for r in table] == sorted(int(r[column]) for r in table)
+        assert [r[column] for r in lists[order]["filter_set_aside.csv"]] == [str(i) for i in range(1, 7)]
+        assert f"by `{column}`" in (tmp_path / order / "summary.md").read_text()
+        assert json.loads((tmp_path / order / "config.json").read_text())["order"] == order
+    same = lambda table: sorted(({k: v for k, v in r.items() if k != "set_aside"} for r in table), key=lambda r: r["image_path"])
+    assert all(same(lists["classifier"][name]) == same(lists["combined"][name]) for name in filtering.FILES.values())
+    start(data, "--output", tmp_path / "default", "--set-aside", "10")
+    assert rows(tmp_path / "default" / "filter_set_aside.csv") == lists["classifier"]["filter_set_aside.csv"]
 
 
 def test_decisions():
