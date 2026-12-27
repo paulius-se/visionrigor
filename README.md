@@ -3,15 +3,15 @@
 **Fast, local-first quality auditing for computer vision datasets.**
 
 [![CI](https://github.com/paulius-se/visionrigor/actions/workflows/ci.yml/badge.svg)](https://github.com/paulius-se/visionrigor/actions/workflows/ci.yml)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://github.com/paulius-se/visionrigor/blob/main/pyproject.toml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/paulius-se/visionrigor/blob/main/LICENSE)
 
 VisionRigor helps you find images in a classification dataset that may not belong there: wrong labels, unusable
 pictures, and copies shared by training and test data. It is for people who train image classifiers and
 cannot look at every image themselves. It sorts the images by how unusual they look for their class. You check
 the top of the list in your browser and decide.
 
-![The review page. An orange ring is labelled "square". Below it are the most similar squares and the most similar images of other classes, all rings, then the scores and the buttons to judge the label.](docs/assets/review-demo.png)
+![The review page. An orange ring is labelled "square". Below it are the most similar squares and the most similar images of other classes, all rings, then the scores and the buttons to judge the label.](https://github.com/paulius-se/visionrigor/raw/main/docs/assets/review-demo.png)
 
 *The review page with the synthetic demo dataset. The ring was put among the squares on purpose.*
 
@@ -46,7 +46,7 @@ Then open `results/demo/review.html` in a browser. If a step fails, see [Install
 | Keep in mind | unusual does not mean wrong | it also removes correct but difficult images | very similar does not mean copied |
 
 Start with `audit`. Results on public datasets, also compared with Cleanlab, are in
-[docs/benchmarks.md](docs/benchmarks.md). Which ranking works best depends on the dataset.
+[docs/benchmarks.md](https://github.com/paulius-se/visionrigor/blob/main/docs/benchmarks.md). Which ranking works best depends on the dataset.
 
 ## Installation
 
@@ -229,7 +229,7 @@ image and its class folder, so it stays valid if files are renamed or the datase
 - Recall is not reported, because it would need every image to be checked.
 
 The merged annotations are saved as `annotations_merged.csv`. See
-[docs/annotation-format.md](docs/annotation-format.md) for the columns.
+[docs/annotation-format.md](https://github.com/paulius-se/visionrigor/blob/main/docs/annotation-format.md) for the columns.
 
 ## From the review to a cleaner dataset
 
@@ -294,7 +294,7 @@ relabelled. The same data and settings give the same lists.
 
 Neither is best everywhere. On public datasets with labels checked by people, `combined` found more wrong
 labels among food photos from the web (Food-101N) with a budget of 2% or more, and `classifier` found
-more in the ImageNet validation set, see [docs/benchmarks.md](docs/benchmarks.md). The decisions are the same
+more in the ImageNet validation set, see [docs/benchmarks.md](https://github.com/paulius-se/visionrigor/blob/main/docs/benchmarks.md). The decisions are the same
 with both.
 
 `--set-aside PERCENT` is a budget for review or exclusion. That share of the images, first in
@@ -349,7 +349,7 @@ itself:** two photos of similar objects are often that close.
 ## Privacy
 
 Everything runs on your computer. The only network access is the model download you allow, and it
-sends nothing about your images. Details are in [docs/dependencies.md](docs/dependencies.md).
+sends nothing about your images. Details are in [docs/dependencies.md](https://github.com/paulius-se/visionrigor/blob/main/docs/dependencies.md).
 
 **Results are as private as your dataset.** The HTML pages contain pictures, and tables contain file
 names and paths. Embeddings also reveal something about the images. `.gitignore` excludes
@@ -378,7 +378,7 @@ Add your own words to look for, such as names of customers or products, to
 
 VisionRigor started as a test of whether local vision-language models can check labels. That part is
 still available, needs [Ollama](https://ollama.com), and is not required for anything above. See
-[docs/vlm-benchmark.md](docs/vlm-benchmark.md).
+[docs/vlm-benchmark.md](https://github.com/paulius-se/visionrigor/blob/main/docs/vlm-benchmark.md).
 
 ## Development
 
@@ -389,8 +389,8 @@ pytest -m integration           # with the real embedding model, if it is on thi
 python -m build && python scripts/check_privacy.py --dist dist/*
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to help, [SECURITY.md](SECURITY.md) how to report a vulnerability,
-and [CHANGELOG.md](CHANGELOG.md) what has changed. `scripts/make_screenshot.py` takes the picture at the top again.
+[CONTRIBUTING.md](https://github.com/paulius-se/visionrigor/blob/main/CONTRIBUTING.md) says how to help, [SECURITY.md](https://github.com/paulius-se/visionrigor/blob/main/SECURITY.md) how to report a vulnerability,
+and [CHANGELOG.md](https://github.com/paulius-se/visionrigor/blob/main/CHANGELOG.md) what has changed. `scripts/make_screenshot.py` takes the picture at the top again.
 
 ```
 src/visionrigor/    audit, review, evaluate, compare, filter, demo. vlm/ is the experimental part
@@ -404,7 +404,7 @@ Please do not add pictures or results of real datasets to the repository, or to 
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Copyright 2026 Paulius Serafinavičius.
+Apache License 2.0, see [LICENSE](https://github.com/paulius-se/visionrigor/blob/main/LICENSE). Copyright 2026 Paulius Serafinavičius.
 
 The Python packages and the embedding model have their own licenses, see
-[docs/dependencies.md](docs/dependencies.md).
+[docs/dependencies.md](https://github.com/paulius-se/visionrigor/blob/main/docs/dependencies.md).

@@ -2,8 +2,10 @@
 
 import csv
 import os
+import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from conftest import FakeEncoder
@@ -95,3 +97,10 @@ def test_names_that_the_console_cannot_show(tmp_path):
     assert result.returncode == 2 and b"not found" in result.stderr
     result = subprocess.run([sys.executable, "-m", "visionrigor", "\u0105"], capture_output=True, env={**os.environ, "PYTHONIOENCODING": "ascii:strict", "PYTHONPATH": os.pathsep.join(sys.path)})
     assert result.returncode == 2 and b"\\u0105" in result.stderr
+
+
+def test_readme_links_work_outside_github():
+    """PyPI shows the README too. Relative links would lead nowhere there."""
+    text = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    links = re.findall(r"\]\(([^)\s]+)\)", text)
+    assert links and [link for link in links if not link.startswith(("https://", "#"))] == []
