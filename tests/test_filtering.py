@@ -176,31 +176,29 @@ def test_the_most_suspicious_images_get_a_list(tmp_path):
         paint(data / "kiwi" / f"{i}.png", (90, 160, 40), 50 + i)
     start(data, "--output", tmp_path / "out", "--set-aside", "10")
     aside, found = rows(tmp_path / "out" / "filter_set_aside.csv"), decisions(tmp_path / "out")
-    assert [r["overall_rank"] for r in aside] == [str(i) for i in range(1, 7)] and aside[0]["image_path"] == "apple/wrong.png"  # 10% of 64
+    judged = sorted((int(r["classifier_rank"]) for r in found.values() if r["assigned_class"] != "kiwi"))
+    assert [int(r["classifier_rank"]) for r in aside] == judged[:6] and aside[0]["image_path"] == "apple/wrong.png"  # 10% of 64
     assert {r["image_path"] for r in aside} == {p for p, r in found.items() if r["set_aside"] == "True"}
-    assert {r["overall_rank"] for r in found.values() if r["assigned_class"] == "kiwi"} == {"62", "63", "64"}
     classes = rows(tmp_path / "out" / "filter_classes.csv")
     assert sum(int(r["set_aside"]) for r in classes) == 6 and next(r for r in classes if r["assigned_class"] == "kiwi")["set_aside"] == "0"
     text = (tmp_path / "out" / "summary.md").read_text()
     assert "Most suspicious images" in text and "Do not relabel images automatically" in text
     start(data, "--output", tmp_path / "out", "--set-aside", "0")
     assert not (tmp_path / "out" / "filter_set_aside.csv").exists() and "Most suspicious images" not in (tmp_path / "out" / "summary.md").read_text()
-    assert {p: r["overall_rank"] for p, r in decisions(tmp_path / "out").items()} == {p: r["overall_rank"] for p, r in found.items()}
+    without = decisions(tmp_path / "out")
+    assert {r["set_aside"] for r in without.values()} == {"False"}
+    assert {p: r["classifier_rank"] for p, r in without.items()} == {p: r["classifier_rank"] for p, r in found.items()}
     for wrong in ("-1", "101"):
         with pytest.raises(SystemExit):
             filtering.parse_args([str(data), "--set-aside", wrong])
 
 
-def test_overall_rank_is_the_mean_of_both_ranks():
-    # Anomaly ranks have gaps where copies were left out. Only their order counts.
-    table = [{"anomaly_rank": a, "classifier_rank": c, "reason": reason} for a, c, reason in
-             ((10, 1, "x"), (2, 4, "x"), (5, 3, "x"), (1, 5, "x"), (7, 2, filtering.FEW))]  # fmt: skip
-    filtering.add_overall_rank(table, 40)
-    # Places by anomaly are 5, 2, 3, 1, 4. The sums 6, 6, 6, 6 tie, so the anomaly rank decides, and the small class is last.
-    assert [r["overall_rank"] for r in table] == [4, 2, 3, 1, 5]
-    assert [r["set_aside"] for r in table] == [False, True, False, True, False]
-    filtering.add_overall_rank(table, 100)
-    assert [r["set_aside"] for r in table] == [True, True, True, True, False]
+def test_images_are_set_aside_in_the_order_of_the_classifier():
+    # The anomaly rank says the opposite and does not count. The small class is skipped, the next image takes its place.
+    table = [{"anomaly_rank": 6 - c, "classifier_rank": c, "reason": reason} for c, reason in enumerate(("x", filtering.FEW, "x", "x", "x"), start=1)]
+    marked = lambda budget: filtering.mark_set_aside(table, budget) or [r["classifier_rank"] for r in table if r["set_aside"]]
+    assert marked(40) == [1, 3] and marked(100) == [1, 3, 4, 5]
+    assert marked(0.001) == [1] and marked(0) == []
 
 
 def test_decisions():

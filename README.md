@@ -205,13 +205,13 @@ Images that are also in the reference are left out and listed in `filter_exclude
 | `UNSURE` | everything else, and classes with fewer than five training examples | `filter_unsure.csv` |
 
 `--keep-confidence` and `--mislabel-confidence` change the two limits. Each list has the assigned and
-the predicted class, the probability of both, the reason, and three ranks: the one of the audit
-(`anomaly_rank`), the one by probability of the assigned class (`classifier_rank`), and the mean of
-both (`overall_rank`). No image is moved, changed or relabelled. The same data and settings give the
-same lists.
+the predicted class, the probability of both, the reason, and two ranks. `classifier_rank` starts with
+the lowest probability of the assigned class and is the order of all lists. `anomaly_rank` is the rank
+of the audit, as a second opinion. No image is moved, changed or relabelled. The same data and settings
+give the same lists.
 
 `--set-aside PERCENT` is a budget for review or exclusion. That share of the images, first by
-`overall_rank`, is also written to `filter_set_aside.csv`, whatever their decision. You choose how many
+`classifier_rank`, is also written to `filter_set_aside.csv`, whatever their decision. You choose how many
 images you can look at, or can afford to lose. The default of 1% is an arbitrary starting point. It says
 nothing about how many labels are wrong in your dataset, and it is not a share that can be left out
 unseen in general: the list can contain correct images, and mistakes remain outside it. Look through it

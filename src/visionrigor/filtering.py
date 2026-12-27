@@ -4,8 +4,8 @@ A linear classifier learns the classes from the stored image embeddings and the 
 are. No image is judged by a classifier that was trained on it: without --reference the dataset
 is split into parts, and every part is judged by a classifier trained on the others.
 
-A combined ranking puts the most suspicious images first, by the mean of their rank in the audit
-and their rank by the classifier. The first ones are also written to a list of their own.
+All lists start with the images whose assigned class got the lowest probability. The first ones are
+also written to a list of their own.
 
 The result is a set of lists. No image is moved, changed, relabelled or deleted.
 """
@@ -52,7 +52,7 @@ DECISION = {AGREES: KEEP, OTHER: MISLABEL, WEAK: UNSURE, DOUBT: UNSURE, FEW: UNS
 
 COLUMNS = [
     "decision", "reason", "image_path", "image_sha256", "class_id", "assigned_class", "predicted_class",
-    "assigned_class_probability", "max_probability", "anomaly_rank", "classifier_rank", "overall_rank", "set_aside",
+    "assigned_class_probability", "max_probability", "anomaly_rank", "classifier_rank", "set_aside",
 ]  # fmt: skip
 
 WARNING = [
@@ -190,17 +190,16 @@ def decision_rows(data: Source, names: list[str], assigned: np.ndarray, probabil
     return rows
 
 
-def add_overall_rank(rows: list[dict], set_aside: float) -> None:
-    """Rank by the mean of both ranks with equal weights, and mark the first `set_aside` percent.
+def mark_set_aside(rows: list[dict], budget: float) -> None:
+    """Mark the first `budget` percent. The rows are in the order of `decision_rows`.
 
     Classes with too few training examples get a low probability only because they are small.
-    Their images come last and are never set aside.
+    Their images are never set aside.
     """
-    anomaly = {id(r): place for place, r in enumerate(sorted(rows, key=lambda r: r["anomaly_rank"]), start=1)}
-    order = sorted(rows, key=lambda r: (r["reason"] == FEW, anomaly[id(r)] + r["classifier_rank"], r["anomaly_rank"]))
-    count = max(1, round(len(rows) * set_aside / 100)) if set_aside else 0
-    for place, row in enumerate(order, start=1):
-        row |= {"overall_rank": place, "set_aside": place <= count and row["reason"] != FEW}
+    left = max(1, round(len(rows) * budget / 100)) if budget else 0
+    for row in rows:
+        row["set_aside"] = left > 0 and row["reason"] != FEW
+        left -= row["set_aside"]
 
 
 def class_rows(rows: list[dict]) -> list[dict]:
@@ -237,14 +236,14 @@ def build_summary(config: dict, rows: list[dict], classes: list[dict], excluded:
     meaning = {KEEP: "the classifier agrees with the label", MISLABEL: "it is confident of another class. To be checked, not to be relabelled automatically", UNSURE: "it is not confident enough either way"}
     out += table(["Decision", "Images", "Meaning", "List"], [[d, share(count[d], total), meaning[d], f"`{FILES[d]}`"] for d in DECISIONS])
     out += table(["Reason", "Images"], [[reason, n] for reason, n in Counter(r["reason"] for r in rows).most_common()])
-    aside = sorted((r for r in rows if r["set_aside"]), key=lambda r: r["overall_rank"])
+    aside = [r for r in rows if r["set_aside"]]
     if aside:
         out += [f"## {next(section)}. Most suspicious images", "",
-                f"The first {len(aside)} images by the mean of both ranks ({config['set_aside_percent']:g}% of the dataset), whatever their decision. They are in `{SET_ASIDE}`. "
+                f"The first {len(aside)} images by classifier rank, the lowest probability of the assigned class first ({config['set_aside_percent']:g}% of the dataset), whatever their decision. They are in `{SET_ASIDE}`. "
                 "The share is a budget for review or exclusion that you choose, not an estimate of how many labels are wrong. The list can contain correct images, "
                 "and mistakes remain outside it. Leaving it out unseen is a decision to check on your own data first.", ""]  # fmt: skip
         out += table(["Rank", "Image", "Assigned class", "Predicted class", "Decision"],
-                     [[r["overall_rank"], r["image_path"], r["assigned_class"], r["predicted_class"], r["decision"]] for r in aside[:20]])  # fmt: skip
+                     [[r["classifier_rank"], r["image_path"], r["assigned_class"], r["predicted_class"], r["decision"]] for r in aside[:20]])  # fmt: skip
     out += [f"## {next(section)}. Classes", "", "Classes that lose most come first. The last two columns show how the mix of classes would change if only KEEP were used.", ""]
     out += table(["Class", "Images", "Set aside", *DECISIONS, "Kept", "Share before", "Share after"],
                  [[r["assigned_class"], r["images"], r["set_aside"], *(r[d.lower()] for d in DECISIONS), percent(r["kept_share"], 0), percent(r["share_of_dataset_before"]),
@@ -368,8 +367,8 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
     rows = decision_rows(data, names, assigned, probabilities, examples, anomaly, left_out, args.keep_confidence, args.mislabel_confidence)
     if not rows:
         raise ds.DatasetError("every picture of the dataset is also in the reference, so nothing can be judged independently")
-    add_overall_rank(rows, args.set_aside)
-    classes, aside = class_rows(rows), sorted((r for r in rows if r["set_aside"]), key=lambda r: r["overall_rank"])
+    mark_set_aside(rows, args.set_aside)
+    classes, aside = class_rows(rows), [r for r in rows if r["set_aside"]]
     for entry in classes:
         entry["set_aside"] = sum(r["assigned_class"] == entry["assigned_class"] for r in aside)
     for decision, name in FILES.items():
