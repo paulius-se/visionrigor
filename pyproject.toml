@@ -7,6 +7,8 @@ name = "visionrigor"
 description = "Fast, local-first quality auditing for computer vision datasets"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 dynamic = ["version"]
 dependencies = ["numpy>=1.26", "pillow>=10.1"]
 keywords = ["computer vision", "dataset", "data quality", "label errors", "duplicates"]

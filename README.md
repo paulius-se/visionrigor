@@ -313,4 +313,7 @@ Please do not add pictures or results of real datasets to the repository or to a
 
 ## License
 
-Not decided yet. A license file will be added before the first public release.
+Apache License 2.0, see [LICENSE](LICENSE). Copyright 2026 Paulius Serafinavičius.
+
+The Python packages and the embedding model have their own licenses, see
+[docs/dependencies.md](docs/dependencies.md).
