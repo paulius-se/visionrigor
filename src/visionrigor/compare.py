@@ -19,9 +19,9 @@ from visionrigor import __version__
 from visionrigor import dataset as ds
 from visionrigor import duplicates as dup
 from visionrigor.audit import add_embedding_options, check_embedding_options, prepare_output, release_if_model_fails
-from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, extract, peak_memory
+from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, extract, peak_memory_mb
 from visionrigor.review import SMALL, picture
-from visionrigor.text import duration, next_directory, share, table, write_csv, write_json
+from visionrigor.text import duration, megabytes, next_directory, share, table, write_csv, write_json
 
 KIND = "split_comparison"
 
@@ -77,7 +77,7 @@ def build_summary(names: tuple[str, str], totals: tuple[int, int], rows: list[di
         out += ["## Similar images with different classes", "", "At least one label may be wrong, or the classes look alike.", ""]
         out += table([f"Class in {a}", f"Class in {b}", "Pairs"], [[x, y, n] for (x, y), n in classes.most_common(15)])
     out += ["## Measured time", ""] + table(["Step", "Time"], [[k, duration(v)] for k, v in timings.items()])
-    out += [f"Peak process memory {config['peak_process_memory_mb']} MB.", ""]
+    out += [f"Peak process memory: {megabytes(config['peak_process_memory_mb'])}.", ""]
     if notes:
         out += ["## Notes", ""] + [f"- {n}" for n in notes] + [""]
     return "\n".join(out)
@@ -154,7 +154,7 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
     write_csv(directory / "pairs.csv", rows, dup.COLUMNS)
     write_pairs_page(directory / "pairs.html", rows[: args.show], dict(zip(names, roots)), len(rows))
     lap("Pages and tables")
-    config |= {"complete": True, "total_s": round(time.perf_counter() - began, 1), "timings_s": timings, "peak_process_memory_mb": round(peak_memory() / 1e6)}
+    config |= {"complete": True, "total_s": round(time.perf_counter() - began, 1), "timings_s": timings, "peak_process_memory_mb": peak_memory_mb()}
     write_json(directory / "config.json", config)
     (directory / "summary.md").write_text(build_summary(tuple(names), (len(sides[0]), len(sides[1])), rows, timings, config, notes), encoding="utf-8")
     print()

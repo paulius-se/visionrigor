@@ -1,6 +1,7 @@
 """The commands as a user runs them, on the synthetic demo, with a stand-in for the model."""
 
 import csv
+import os
 import subprocess
 import sys
 
@@ -46,14 +47,14 @@ def test_whole_workflow_on_the_demo(tmp_path, monkeypatch, capsys):
     assert cli.main(["review", "results/run_001", "--select", "circle"]) == 0
     assert cli.main(["evaluate", "results/run_001", "--annotations", "data/planted.csv"]) == 0
     assert "Reviewed 200 of 200 images: 5 incorrect labels, 4 unassessable" in capsys.readouterr().out
-    assert "Blind review: highest-ranked images" in (tmp_path / "results/run_001/evaluation/evaluation.md").read_text()
+    assert "Blind review: highest-ranked images" in (tmp_path / "results/run_001/evaluation/evaluation.md").read_text(encoding="utf-8")
     assert cli.main(["compare", "data/train", "data/test"]) == 0
-    with open(tmp_path / "results/compare_001/pairs.csv", newline="") as handle:
+    with open(tmp_path / "results/compare_001/pairs.csv", newline="", encoding="utf-8") as handle:
         kinds = [r["match_type"] for r in csv.DictReader(handle)]
     assert kinds.count("exact_file") == 3 and kinds.count("near_identical") == 3
     pytest.importorskip("torch")
     assert cli.main(["filter", "data/test", "--reference", "data/train"]) == 0
-    with open(tmp_path / "results/filter_001/filter_excluded.csv", newline="") as handle:
+    with open(tmp_path / "results/filter_001/filter_excluded.csv", newline="", encoding="utf-8") as handle:
         assert len(list(csv.DictReader(handle))) == 6  # the copies found above
     assert not list((tmp_path / "data").rglob("*.html"))  # nothing is written into the dataset
 
@@ -87,3 +88,10 @@ def test_nothing_but_audits_needs_torch(tmp_path):
         "sys.exit(any(name in sys.modules for name in ('torch', 'transformers', 'huggingface_hub')))"
     )
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0
+
+
+def test_names_that_the_console_cannot_show(tmp_path):
+    result = subprocess.run([sys.executable, "-m", "visionrigor", "audit", str(tmp_path / "\u0161alis")], capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0", "PYTHONPATH": os.pathsep.join(sys.path)})
+    assert result.returncode == 2 and b"not found" in result.stderr
+    result = subprocess.run([sys.executable, "-m", "visionrigor", "\u0105"], capture_output=True, env={**os.environ, "PYTHONIOENCODING": "ascii:strict", "PYTHONPATH": os.pathsep.join(sys.path)})
+    assert result.returncode == 2 and b"\\u0105" in result.stderr

@@ -62,7 +62,7 @@ def test_a_dataset_is_judged_with_its_own_labels(tmp_path, capsys):
         agrees = r["predicted_class"] == r["assigned_class"]
         assert own <= top and (own == top) == agrees and filtering.DECISION[r["reason"]] == r["decision"]
         assert (r["decision"] == "KEEP") == (agrees and top >= 0.9)
-    text = (tmp_path / "out" / "summary.md").read_text()
+    text = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
     assert "not calibrated" in text and "generalize worse" in text and "Do not filter a test set" in text
     assert "no image was changed" in capsys.readouterr().out
     assert not list((tmp_path / "out").glob("*.np*"))  # the classifier itself is not stored
@@ -111,7 +111,7 @@ def test_repeated_runs_agree_and_limits_only_move_images_between_lists(tmp_path)
     paint(data / "banana" / "between.png", (195, 115, 40), 8888)
     start(data, "--output", tmp_path / "a")
     start(data, "--output", tmp_path / "b")
-    tables = lambda name: {p.name: p.read_text() for p in (tmp_path / name).glob("filter_*.csv")}
+    tables = lambda name: {p.name: p.read_text(encoding="utf-8") for p in (tmp_path / name).glob("filter_*.csv")}
     first = tables("a")
     assert first == tables("b") and len(first) == 5
     start(data, "--output", tmp_path / "a")  # the same directory again
@@ -122,7 +122,7 @@ def test_repeated_runs_agree_and_limits_only_move_images_between_lists(tmp_path)
     assert numbers(strict) == numbers(decisions(tmp_path / "b"))
     kept = lambda found: {p for p, r in found.items() if r["decision"] == "KEEP"}
     assert kept(strict) < kept(decisions(tmp_path / "b"))
-    assert json.loads((tmp_path / "a" / "config.json").read_text())["keep_confidence"] == 0.999999
+    assert json.loads((tmp_path / "a" / "config.json").read_text(encoding="utf-8"))["keep_confidence"] == 0.999999
     for wrong in ("0", "1", "1.5"):
         with pytest.raises(SystemExit):
             filtering.parse_args([str(data), "--mislabel-confidence", wrong])
@@ -181,10 +181,10 @@ def test_the_most_suspicious_images_get_a_list(tmp_path):
     assert {r["image_path"] for r in aside} == {p for p, r in found.items() if r["set_aside"] == "True"}
     classes = rows(tmp_path / "out" / "filter_classes.csv")
     assert sum(int(r["set_aside"]) for r in classes) == 6 and next(r for r in classes if r["assigned_class"] == "kiwi")["set_aside"] == "0"
-    text = (tmp_path / "out" / "summary.md").read_text()
+    text = (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
     assert "Most suspicious images" in text and "Do not relabel images automatically" in text
     start(data, "--output", tmp_path / "out", "--set-aside", "0")
-    assert not (tmp_path / "out" / "filter_set_aside.csv").exists() and "Most suspicious images" not in (tmp_path / "out" / "summary.md").read_text()
+    assert not (tmp_path / "out" / "filter_set_aside.csv").exists() and "Most suspicious images" not in (tmp_path / "out" / "summary.md").read_text(encoding="utf-8")
     without = decisions(tmp_path / "out")
     assert {r["set_aside"] for r in without.values()} == {"False"}
     assert {p: r["classifier_rank"] for p, r in without.items()} == {p: r["classifier_rank"] for p, r in found.items()}
@@ -216,8 +216,8 @@ def test_the_order_changes_the_sorting_and_nothing_else(tmp_path):
         for table in lists[order].values():
             assert [int(r[column]) for r in table] == sorted(int(r[column]) for r in table)
         assert [r[column] for r in lists[order]["filter_set_aside.csv"]] == [str(i) for i in range(1, 7)]
-        assert f"by `{column}`" in (tmp_path / order / "summary.md").read_text()
-        assert json.loads((tmp_path / order / "config.json").read_text())["order"] == order
+        assert f"by `{column}`" in (tmp_path / order / "summary.md").read_text(encoding="utf-8")
+        assert json.loads((tmp_path / order / "config.json").read_text(encoding="utf-8"))["order"] == order
     same = lambda table: sorted(({k: v for k, v in r.items() if k != "set_aside"} for r in table), key=lambda r: r["image_path"])
     assert all(same(lists["classifier"][name]) == same(lists["combined"][name]) for name in filtering.FILES.values())
     start(data, "--output", tmp_path / "default", "--set-aside", "10")
@@ -235,7 +235,7 @@ def test_decisions():
 def test_time_limit_and_foreign_directories(tmp_path):
     data = make(tmp_path / "data", 0)
     assert start(data, "--output", tmp_path / "out", "--max-runtime", "1e-9") == 1
-    assert json.loads((tmp_path / "out" / "config.json").read_text())["complete"] is False and not (tmp_path / "out" / "filter_keep.csv").exists()
+    assert json.loads((tmp_path / "out" / "config.json").read_text(encoding="utf-8"))["complete"] is False and not (tmp_path / "out" / "filter_keep.csv").exists()
     assert start(data, "--output", tmp_path / "out") == 0
     with pytest.raises(DatasetError, match="something else"):
         start(data, "--reference", make(tmp_path / "train", 5), "--output", tmp_path / "out")

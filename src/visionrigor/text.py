@@ -57,6 +57,10 @@ def duration(seconds: float | None) -> str:
     return f"{seconds / 86400:.1f} days"
 
 
+def megabytes(value: int | None) -> str:
+    return "not measured" if value is None else f"{value} MB"
+
+
 def write_csv(path: Path, rows: list[dict], columns: list[str] | None = None) -> None:
     columns = columns or list(dict.fromkeys(key for row in rows for key in row))
     with open(path, "w", newline="", encoding="utf-8") as handle:

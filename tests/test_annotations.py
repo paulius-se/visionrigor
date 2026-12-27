@@ -15,18 +15,18 @@ def make(sha="a" * 64, annotation=an.CORRECT, class_id="1", **values):
 def test_written_annotations_are_read_back_unchanged(tmp_path):
     original = [make(comment='=1+1, "quoted"\nnew line', corrected_class="pear", annotation=an.INCORRECT, issue="Other")]
     an.write(tmp_path / "a.csv", original)
-    assert "'=1+1" in (tmp_path / "a.csv").read_text()
+    assert "'=1+1" in (tmp_path / "a.csv").read_text(encoding="utf-8")
     found, problems = an.read(tmp_path / "a.csv")
     assert not problems and [a.__dict__ | {"source": ""} for a in found] == [original[0].__dict__]
 
 
 def test_reader_accepts_spreadsheet_files_and_reports_bad_rows(tmp_path):
     path = tmp_path / "a.csv"
-    path.write_text("\ufeffimage_sha256;class_id;assigned_class;annotation;comment\nh1;1;apple;correct LABEL;\nh2;1;apple;maybe;\nh3;1;apple;;only a comment\n")
+    path.write_text("\ufeffimage_sha256;class_id;assigned_class;annotation;comment\nh1;1;apple;correct LABEL;\nh2;1;apple;maybe;\nh3;1;apple;;only a comment\n", encoding="utf-8")
     found, problems = an.read(path)
     assert [a.annotation for a in found] == [an.CORRECT]
     assert "line 3: unknown annotation 'maybe'" in problems[0] and "line 4: a comment without" in problems[1]
-    path.write_text("name,value\na,b\n")
+    path.write_text("name,value\na,b\n", encoding="utf-8")
     with pytest.raises(DatasetError, match="not an annotation export"):
         an.read(path)
 
@@ -71,7 +71,7 @@ def test_annotations_follow_the_content_not_the_name_or_number(shapes, audited):
 def test_old_exports_are_matched_by_path_and_class_not_by_pair_id(tmp_path, audited):
     run = Run(audited())
     path = tmp_path / "old.csv"
-    path.write_text(OLD_HEADER + "p00001,banana/002.png,banana,Incorrect label,,E,global,1,pear\np00002,banana/003.png,apple,Correct label,,E,global,2,pear\n")
+    path.write_text(OLD_HEADER + "p00001,banana/002.png,banana,Incorrect label,,E,global,1,pear\np00002,banana/003.png,apple,Correct label,,E,global,2,pear\n", encoding="utf-8")
     merged = an.merge([an.read(path)[0]], run)
     (result,) = merged.annotations.values()
     assert result.image_path == "banana/002.png" and len(result.image_sha256) == 64 and merged.by_path == 1

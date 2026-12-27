@@ -1,0 +1,4 @@
+# Only for benchmarks/, not needed by VisionRigor itself. The published results used these versions.
+cleanlab==2.9.0
+scikit-learn==1.9.1
+pyarrow==27.0.0

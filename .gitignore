@@ -24,6 +24,8 @@ filter_*.csv
 *.jpeg
 *.png
 *.webp
+# The one exception: the review page with the synthetic demo.
+!/docs/assets/review-demo.png
 
 # Python
 .venv/

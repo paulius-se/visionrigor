@@ -1,2 +1,4 @@
+include CHANGELOG.md CONTRIBUTING.md SECURITY.md
 include scripts/*.py docs/*.md examples/*.py examples/*.csv
+include benchmarks/*.py benchmarks/*.md benchmarks/*.txt
 recursive-include tests *.py

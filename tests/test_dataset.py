@@ -52,16 +52,16 @@ def test_small_class_uses_all_images_and_is_reported(shapes):
 
 def test_hidden_and_foreign_files_are_ignored(shapes):
     (shapes / "pear" / "._000.png").write_bytes(b"junk")
-    (shapes / "pear" / "notes.txt").write_text("x")
+    (shapes / "pear" / "notes.txt").write_text("x", encoding="utf-8")
     assert len(ds.list_images(shapes / "pear")) == 2
 
 
 def test_semicolon_files_from_spreadsheet_apps_are_read(tmp_path):
     # Excel and Numbers write these with many European regional settings.
     names, aliases, pairs = tmp_path / "names.csv", tmp_path / "aliases.csv", tmp_path / "pairs.csv"
-    names.write_text("class_id;description;votes\r\n60;golden apple;apple 14, mango 2, potato 2, fig 1\r\n")
-    aliases.write_text("alias;label\r\nmalus;apple\r\n")
-    pairs.write_text("apple;pear\r\n")
+    names.write_text("class_id;description;votes\r\n60;golden apple;apple 14, mango 2, potato 2, fig 1\r\n", encoding="utf-8")
+    aliases.write_text("alias;label\r\nmalus;apple\r\n", encoding="utf-8")
+    pairs.write_text("apple;pear\r\n", encoding="utf-8")
     assert ds.load_class_map(names) == {"60": "golden apple"}
     assert ds.load_aliases(aliases) == {"malus": "apple"}
     assert ds.load_confusing_pairs(pairs) == [("apple", "pear")]
@@ -69,7 +69,7 @@ def test_semicolon_files_from_spreadsheet_apps_are_read(tmp_path):
 
 def test_class_map_gives_readable_labels(shapes, tmp_path):
     path = tmp_path / "classes.csv"
-    path.write_text("class_id,description\napple,Granny Smith\n")
+    path.write_text("class_id,description\napple,Granny Smith\n", encoding="utf-8")
     pairs, info = ds.pairs_from_directory(shapes, class_map=ds.load_class_map(path))
     assert {p.expected_label for p in pairs if p.class_id == "apple"} == {"Granny Smith"}
     assert "Granny Smith" in info["known_labels"] and "apple" not in info["known_labels"]
@@ -106,7 +106,7 @@ def test_manifest_with_partial_ground_truth(shapes, tmp_path):
     path = tmp_path / "m.csv"
     path.write_text(
         "image_path,expected_label,ground_truth\n"
-        "data/apple/000.png,Apple,match\ndata/apple/000.png,Pear,MISMATCH\ndata/pear/000.png,Pear,\nmissing.png,Pear,MATCH\n"
+        "data/apple/000.png,Apple,match\ndata/apple/000.png,Pear,MISMATCH\ndata/pear/000.png,Pear,\nmissing.png,Pear,MATCH\n", encoding="utf-8"
     )
     pairs, info = ds.pairs_from_manifest(path)
     assert [p.ground_truth for p in pairs] == ["MATCH", "MISMATCH", "", "MATCH"]
@@ -118,7 +118,7 @@ def test_manifest_with_partial_ground_truth(shapes, tmp_path):
 
 def test_manifest_rejects_unknown_ground_truth(tmp_path):
     path = tmp_path / "m.csv"
-    path.write_text("image_path,expected_label,ground_truth\na.png,Apple,YES\n")
+    path.write_text("image_path,expected_label,ground_truth\na.png,Apple,YES\n", encoding="utf-8")
     with pytest.raises(ds.DatasetError, match="ground_truth"):
         ds.pairs_from_manifest(path)
 

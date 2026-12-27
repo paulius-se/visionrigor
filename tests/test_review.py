@@ -38,9 +38,9 @@ def test_copies_within_a_class_get_one_card(shapes, audited):
 
 def test_names_cannot_break_out_of_the_page(shapes, audited, tmp_path):
     names = tmp_path / "names.csv"
-    names.write_text('class_id,description\napple,"</script><img src=x onerror=alert(1)>"\n')
+    names.write_text('class_id,description\napple,"</script><img src=x onerror=alert(1)>"\n', encoding="utf-8")
     page = audited("--class-map", str(names)) / "review.html"
-    assert "<img src=x" not in page.read_text() and "</script><img src=x onerror=alert(1)>" in data_of(page)["classes"]
+    assert "<img src=x" not in page.read_text(encoding="utf-8") and "</script><img src=x onerror=alert(1)>" in data_of(page)["classes"]
 
 
 def test_selected_classes_and_images(audited):
@@ -61,7 +61,7 @@ def test_earlier_annotations_are_shown(audited, tmp_path):
 
 
 def selection_of(directory):
-    with open(directory / review.SELECTION, newline="") as handle:
+    with open(directory / review.SELECTION, newline="", encoding="utf-8") as handle:
         return list(csv.DictReader(handle))
 
 
@@ -71,9 +71,9 @@ def test_blind_page_does_not_contain_what_it_hides(audited):
     assert review.write_blind_review(run, directory, top=4, control=6, seed=3) == (10, 0)
     data, selection = data_of(directory / review.BLIND_PAGE), selection_of(directory)
     assert all(set(item) == {"key", "sha", "class_id", "class", "image"} for item in data["items"])
-    page = (directory / review.BLIND_PAGE).read_text()
+    page = (directory / review.BLIND_PAGE).read_text(encoding="utf-8")
     assert not any(r["image_path"] in page for r in run.rows)
-    template = review.TEMPLATE.read_text()
+    template = review.TEMPLATE.read_text(encoding="utf-8")
     assert "selection" not in str(sorted(data)) and data["pictures"] == {} and "control" not in page.replace(template.split("__DATA__")[1], "").replace(template.split("__DATA__")[0], "")
     # Order on the page equals the positions in the private file, and tells nothing about the group.
     assert [i["sha"] for i in data["items"]] == [r["image_sha256"] for r in sorted(selection, key=lambda r: int(r["position"]))]
@@ -99,7 +99,7 @@ def test_images_annotated_earlier_are_not_asked_again(audited, tmp_path):
     row = run.order()[0]
     an.write(tmp_path / "a.csv", [an.Annotation(row["image_sha256"], "data", row["class_id"], row["assigned_class"], "", an.INCORRECT)])
     assert review.write_blind_review(run, directory, top=4, control=6, seed=3, annotations=[tmp_path / "a.csv"]) == (9, 1)
-    assert row["image_sha256"] not in (directory / review.BLIND_PAGE).read_text()
+    assert row["image_sha256"] not in (directory / review.BLIND_PAGE).read_text(encoding="utf-8")
     kept = next(r for r in selection_of(directory) if r["previous_annotation"])
     assert kept["image_sha256"] == row["image_sha256"] and kept["group"] == "top" and kept["position"] == ""
 

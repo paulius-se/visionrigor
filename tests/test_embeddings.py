@@ -1,9 +1,11 @@
 import hashlib
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from conftest import FakeEncoder
 
+from visionrigor import audit
 from visionrigor import embeddings as em
 from visionrigor.duplicates import FingerprintCache
 
@@ -57,6 +59,27 @@ def test_time_limit_stops_extraction_before_the_next_batch(files, tmp_path):
     cache = em.EmbeddingCache(tmp_path)
     assert em.extract(files, cache, FakeEncoder, deadline=1e-9) == ({}, False)
     assert not cache.vectors
+
+
+def test_everything_works_where_memory_cannot_be_measured(shapes, tmp_path, monkeypatch):
+    """Windows has no `resource` module."""
+    monkeypatch.setattr(em, "resource", None)
+    assert audit.run(audit.parse_args([str(shapes), "--output", str(tmp_path / "run")]), FakeEncoder) == 0
+    assert "peak process memory: not measured" in (tmp_path / "run" / "summary.md").read_text(encoding="utf-8")
+    monkeypatch.undo()
+    assert em.peak_memory_mb() is None if em.resource is None else em.peak_memory_mb() > 10
+
+
+def test_a_missing_gpu_is_replaced_by_the_cpu(capsys):
+    def computer(mps=False, cuda=False):
+        return SimpleNamespace(backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: mps)), cuda=SimpleNamespace(is_available=lambda: cuda))
+
+    assert em.choose_device(computer(), "auto") == "cpu" and em.choose_device(computer(mps=True), "auto") == "mps"
+    assert em.choose_device(computer(cuda=True), "cuda") == "cuda" and em.choose_device(computer(mps=True), "cpu") == "cpu"
+    assert not capsys.readouterr().out
+    for wanted in ("mps", "cuda"):
+        assert em.choose_device(computer(), wanted) == "cpu"
+        assert f"{wanted} is not available" in capsys.readouterr().out
 
 
 def test_fingerprints_come_with_the_embeddings_or_later(files, tmp_path):

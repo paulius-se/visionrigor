@@ -1,0 +1,88 @@
+# Tests without a GPU, a model, Ollama, private data or credentials. Nothing is published.
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ["3.11", "3.12", "3.13"]
+        include:
+          - { os: macos-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.11" }
+          - { os: windows-latest, python: "3.13" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install ".[dev]"
+      - run: python -m pytest
+      - name: Try the command line with a synthetic dataset
+        run: |
+          visionrigor --version
+          visionrigor demo demo_data
+          visionrigor compare demo_data/train demo_data/test --no-embeddings
+          visionrigor audit --help
+
+  classifier:
+    name: Classifier and benchmark scripts (CPU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            benchmarks/requirements.txt
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install ".[dev]" -r benchmarks/requirements.txt
+      - run: python -m pytest tests/test_filtering.py tests/test_benchmarks.py -rs
+
+  package:
+    name: Package and privacy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the privacy check reads the whole history
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python scripts/check_privacy.py --history
+      - run: python -m pip install build
+      - run: python -m build
+      - run: python scripts/check_privacy.py --dist dist/*
+      - name: Install the wheel alone and use it outside the repository
+        run: |
+          python -m venv "$RUNNER_TEMP/clean"
+          "$RUNNER_TEMP/clean/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          clean/bin/visionrigor demo demo_data
+          clean/bin/visionrigor compare demo_data/train demo_data/test --no-embeddings
+          clean/bin/python - <<'EOF'
+          from importlib.metadata import files
+          names = [str(f) for f in files("visionrigor")]
+          for wanted in ("templates/review.html", "prompts/direct_v1.txt", "licenses/LICENSE", "licenses/NOTICE"):
+              assert any(name.endswith(wanted) for name in names), f"missing in the wheel: {wanted}"
+          assert not any(name.startswith(("tests", "benchmarks")) for name in names)
+          EOF

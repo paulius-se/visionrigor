@@ -149,8 +149,8 @@ def test_reports_are_reproducible_without_inference(experiment):
     models = (MODEL, {**MODEL, "name": "fake:2b", "digest": "def456"})
     directory = experiment(client, models=models, strategies=("direct", "independent"), negatives_per_image=1)
     bm.run_experiment(directory, client)
-    first = ev.write_reports(directory).read_text()
-    assert first == ev.write_reports(directory).read_text()
+    first = ev.write_reports(directory).read_text(encoding="utf-8")
+    assert first == ev.write_reports(directory).read_text(encoding="utf-8")
     for heading in ("Comparison", "Runtime performance", "Original label agreement", "Synthetic negative detection",
                     "Human-verified reference results", "Prevalence-adjusted precision", "Per-class results",
                     "Estimated large-scale runtime", "Cases to review"):  # fmt: skip
@@ -159,13 +159,13 @@ def test_reports_are_reproducible_without_inference(experiment):
     scale = first.split("## Estimated large-scale runtime")[1].split("##")[0]
     assert scale.count("| direct | 1 |") == scale.count("| independent | 1 |") == 2
     assert scale.count("| 2 (as tested) |") == 2  # direct only: one original and one negative label
-    with open(directory / "predictions.csv", newline="") as handle:
+    with open(directory / "predictions.csv", newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     assert len(rows) == 28 * 2 * 2
     assert {r["outcome"] for r in rows if r["strategy"] == "independent"} == {"UNRESOLVED"}
 
     ev.write_reports(directory, {"apple | fruit": "apple"})  # aliases can be added later
-    with open(directory / "predictions.csv", newline="") as handle:
+    with open(directory / "predictions.csv", newline="", encoding="utf-8") as handle:
         rows = [r for r in csv.DictReader(handle) if r["strategy"] == "independent"]
     assert {r["outcome"] for r in rows if r["expected_label"] == "apple"} == {"MATCH"}
 
@@ -176,7 +176,7 @@ def test_report_accepts_extra_fields_that_are_not_text(experiment, extra):
     client = FakeClient(lambda prompt, image: f'{{"verdict": "MISMATCH", {extra}}}')
     directory = experiment(client, "--explain", images_per_class=1)
     bm.run_experiment(directory, client)
-    report = ev.write_reports(directory).read_text()
+    report = ev.write_reports(directory).read_text(encoding="utf-8")
     assert "MISMATCH" in report.split("## Cases to review")[1]
     assert ("['round', 'red']" in report) == ("round" in extra)
 
@@ -184,5 +184,5 @@ def test_report_accepts_extra_fields_that_are_not_text(experiment, extra):
 def test_partial_run_is_reported(experiment):
     client = FakeClient(None)
     directory = experiment(client)
-    summary = ev.write_reports(directory).read_text()
+    summary = ev.write_reports(directory).read_text(encoding="utf-8")
     assert "14 of 14 pairs not evaluated yet" in summary

@@ -12,6 +12,9 @@ License names are those stated by the projects. Check them again before you redi
 | Transformers | Apache-2.0 | extra `embeddings` |
 | huggingface_hub, safetensors, tokenizers | Apache-2.0 | installed by Transformers |
 | pytest, build | MIT | extra `dev` |
+| Cleanlab | Apache-2.0 | only `benchmarks/` |
+| scikit-learn, PyArrow | BSD-3-Clause, Apache-2.0 | only `benchmarks/` |
+| Playwright | Apache-2.0 | only `scripts/make_screenshot.py` |
 
 VisionRigor does not contain code of these packages. `pip` installs them from their own sources, with
 their own licenses. PyTorch builds for NVIDIA GPUs bring NVIDIA libraries with separate terms.

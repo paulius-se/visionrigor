@@ -20,7 +20,7 @@ def test_audit_of_a_directory(shapes, tmp_path, capsys):
     (shapes / "kiwi").mkdir()
     (shapes / "kiwi" / "only.png").write_bytes((shapes / "pear" / "000.png").read_bytes())
     names, output = tmp_path / "names.csv", tmp_path / "results" / "audit"
-    names.write_text("class_id;description\napple;red apple\n")
+    names.write_text("class_id;description\napple;red apple\n", encoding="utf-8")
     before = {p: p.read_bytes() for p in shapes.rglob("*") if p.is_file()}
     command = [str(shapes), "--class-map", str(names), "--output", str(output)]
     assert audit.run(audit.parse_args(command), FakeEncoder) == 0
@@ -33,7 +33,7 @@ def test_audit_of_a_directory(shapes, tmp_path, capsys):
     assert sorted(int(r["margin_rank_in_class"]) for r in apples) == list(range(1, 7))
     # The only image of a class cannot be judged, so it comes last instead of first.
     assert next(r for r in table if r["class_id"] == "kiwi")["centroid_rank"] == "15"
-    summary = (output / "summary.md").read_text()
+    summary = (output / "summary.md").read_text(encoding="utf-8")
     assert "apple/broken.png was left out" in summary and "'kiwi' has only 1 image" in summary
     assert sum(int(r["images"]) for r in rows(output / "class_summary.csv")) == 15
 
@@ -50,9 +50,9 @@ def test_second_run_uses_the_cache_and_other_datasets_are_refused(shapes, audite
         raise AssertionError("model loaded")
 
     first = rows(output / "anomaly_scores.csv")
-    (output / "recommendation.md").write_text("## My advice\n")
+    (output / "recommendation.md").write_text("## My advice\n", encoding="utf-8")
     assert audit.run(audit.parse_args([str(shapes), "--output", str(output)]), never) == 0
-    assert rows(output / "anomaly_scores.csv") == first and "## My advice" in (output / "summary.md").read_text()
+    assert rows(output / "anomaly_scores.csv") == first and "## My advice" in (output / "summary.md").read_text(encoding="utf-8")
     other = tmp_path / "elsewhere" / shapes.name
     other.parent.mkdir()
     shapes.rename(other)
@@ -60,7 +60,7 @@ def test_second_run_uses_the_cache_and_other_datasets_are_refused(shapes, audite
         audit.run(audit.parse_args([str(other), "--output", str(output)]), never)
     foreign = tmp_path / "foreign"
     foreign.mkdir()
-    (foreign / "thesis.txt").write_text("precious")
+    (foreign / "thesis.txt").write_text("precious", encoding="utf-8")
     with pytest.raises(DatasetError, match="something else"):
         audit.run(audit.parse_args([str(other), "--output", str(foreign)]), never)
 
@@ -69,11 +69,11 @@ def test_time_limit_keeps_finished_parts(shapes, tmp_path):
     output = tmp_path / "results" / "audit"
     args = audit.parse_args([str(shapes), "--output", str(output), "--max-runtime", "1e-9"])
     assert audit.run(args, FakeEncoder) == 1
-    assert json.loads((output / "config.json").read_text())["complete"] is False
-    assert "time limit" in (output / "summary.md").read_text() and not (output / "review.html").exists()
+    assert json.loads((output / "config.json").read_text(encoding="utf-8"))["complete"] is False
+    assert "time limit" in (output / "summary.md").read_text(encoding="utf-8") and not (output / "review.html").exists()
     args.max_runtime = 5
     assert audit.run(args, FakeEncoder) == 0
-    assert json.loads((output / "config.json").read_text())["complete"] is True
+    assert json.loads((output / "config.json").read_text(encoding="utf-8"))["complete"] is True
 
 
 def test_random_subset_is_reproducible(shapes):
@@ -91,7 +91,7 @@ def test_files_that_disappear_are_left_out(shapes, tmp_path, monkeypatch):
     monkeypatch.setattr(audit, "extract", lose_one)
     output = tmp_path / "results" / "audit"
     assert audit.run(audit.parse_args([str(shapes), "--output", str(output)]), FakeEncoder) == 0
-    assert len(rows(output / "anomaly_scores.csv")) == 13 and "003.png was left out" in (output / "summary.md").read_text()
+    assert len(rows(output / "anomaly_scores.csv")) == 13 and "003.png was left out" in (output / "summary.md").read_text(encoding="utf-8")
 
 
 def test_too_small_datasets_are_explained(tmp_path):

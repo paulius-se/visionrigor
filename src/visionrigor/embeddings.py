@@ -8,7 +8,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import resource
 import sys
 import time
 from pathlib import Path
@@ -18,6 +17,11 @@ from PIL import Image
 
 from visionrigor import dataset as ds
 from visionrigor.duplicates import FingerprintCache, fingerprint
+
+try:
+    import resource
+except ImportError:  # not on Windows. Only the report about memory needs it
+    resource = None
 
 # The revision is pinned, so weights and recommended preprocessing cannot change silently.
 MODEL = {
@@ -33,6 +37,17 @@ MODEL_FILES = ["config.json", "preprocessor_config.json", "model.safetensors"]
 
 class EmbeddingError(Exception):
     """A problem that should be shown without a traceback."""
+
+
+def choose_device(torch, wanted: str) -> str:
+    """`auto` is the Apple GPU if there is one. A device that is not available is replaced by the CPU."""
+    available = {"cpu": True, "mps": torch.backends.mps.is_available(), "cuda": torch.cuda.is_available()}
+    if wanted == "auto":
+        return "mps" if available["mps"] else "cpu"
+    if not available[wanted]:
+        print(f"{wanted} is not available on this computer, using the CPU")
+        return "cpu"
+    return wanted
 
 
 class DinoEncoder:
@@ -61,7 +76,7 @@ class DinoEncoder:
         self.download_s = time.perf_counter() - started if download else 0.0
         logging.disable_progress_bar()
         self.torch = torch
-        self.device = ("mps" if torch.backends.mps.is_available() else "cpu") if device == "auto" else device
+        self.device = choose_device(torch, device)
         self.processor = AutoImageProcessor.from_pretrained(folder, backend="pil")
         self.model = Dinov2Model.from_pretrained(folder).eval().to(self.device)
         self.preprocess_s = 0.0
@@ -126,9 +141,12 @@ class EmbeddingCache:
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
 
-def peak_memory() -> int:
+def peak_memory_mb() -> int | None:
+    """Peak memory of this process, or None where Python cannot tell."""
+    if resource is None:
+        return None
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return peak if sys.platform == "darwin" else peak * 1024  # Linux reports KiB
+    return round(peak / 1e6 if sys.platform == "darwin" else peak * 1024 / 1e6)  # Linux reports KiB
 
 
 def extract(
@@ -211,7 +229,7 @@ def extract(
                     "first_batch_s": round(first_batch_s or 0, 3),
                     "cooldown_s": round(cooldown_s, 3),
                     "images_per_s": round(done / wall_s, 1),
-                    "peak_process_memory_mb": round(peak_memory() / 1e6),
+                    "peak_process_memory_mb": peak_memory_mb(),
                     "gpu_memory_mb": round((getattr(encoder, "gpu_memory", lambda: None)() or 0) / 1e6) or None,
                 }
             )

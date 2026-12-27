@@ -69,7 +69,7 @@ def test_compare_finds_each_kind_of_copy(splits, tmp_path, options):
         raise AssertionError("model loaded")
 
     assert compare.run(args, never if options else FakeEncoder) == 0
-    with open(output / "pairs.csv", newline="") as handle:
+    with open(output / "pairs.csv", newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     certain = [(r["match_type"], r["image_a"], r["image_b"], r["different_class"]) for r in rows if r["match_type"] != "very_similar"]
     assert certain == [
@@ -79,9 +79,9 @@ def test_compare_finds_each_kind_of_copy(splits, tmp_path, options):
         ("near_identical", "ball/3.png", "ball/recompressed.jpg", "False"),
     ]
     assert all(r["split_a"] == "train" and r["split_b"] == "test" for r in rows)
-    page = (output / "pairs.html").read_text()
+    page = (output / "pairs.html").read_text(encoding="utf-8")
     assert page.count("<section>") == len(rows) and "<script" not in page and "http://" not in page
-    assert "60.0% (3/5)" in (output / "summary.md").read_text()
+    assert "60.0% (3/5)" in (output / "summary.md").read_text(encoding="utf-8")
 
 
 def side(vectors, classes, hashes=None):

@@ -32,6 +32,6 @@ def test_embeddings_are_normalized_and_repeatable(encoder):
 def test_planted_problems_rank_high(encoder, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["demo", "data"]) == 0 and cli.main(["audit", "data/train", "--output", "results/demo"]) == 0
-    with open("results/demo/anomaly_scores.csv", newline="") as handle:
+    with open("results/demo/anomaly_scores.csv", newline="", encoding="utf-8") as handle:
         rank = {r["image_path"]: int(r["combined_rank"]) for r in csv.DictReader(handle)}
     assert all(rank[f"{shape}/001.png"] <= 20 for shape in demo.SHAPES)  # drawings only: says nothing about photographs

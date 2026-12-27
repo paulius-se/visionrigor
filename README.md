@@ -1,25 +1,52 @@
 # VisionRigor
 
-Fast, local-first quality auditing for computer vision datasets. Find mislabeled images, visual
-outliers, ambiguous samples and potential data leakage before training your next model.
+**Fast, local-first quality auditing for computer vision datasets.**
 
-VisionRigor ranks the images of a labelled classification dataset by how unusual they look for their
-class. You look through the top of that list and decide.
+[![CI](https://github.com/paulius-se/visionrigor/actions/workflows/ci.yml/badge.svg)](https://github.com/paulius-se/visionrigor/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](pyproject.toml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+VisionRigor helps you find images in a classification dataset that may not belong there: wrong labels, unusable
+pictures, and copies shared by training and test data. It is for people who train image classifiers and
+cannot look at every image themselves. It sorts the images by how unusual they look for their class. You check
+the top of the list in your browser and decide.
+
+![The review page. An orange ring is labelled "square". Below it are the most similar squares and the most similar images of other classes, all rings, then the scores and the buttons to judge the label.](docs/assets/review-demo.png)
+
+*The review page with the synthetic demo dataset. The ring was put among the squares on purpose.*
+
+Try it with drawn shapes and planted mistakes. You need Git and Python 3.11 or newer:
+
+```bash
+git clone https://github.com/paulius-se/visionrigor.git
+cd visionrigor
+python3 -m venv .venv
+source .venv/bin/activate        # on Windows: .venv\Scripts\activate
+pip install -e ".[embeddings]"
+visionrigor demo demo_data
+visionrigor audit demo_data/train --output results/demo --download-model
+```
+
+Then open `results/demo/review.html` in a browser. If a step fails, see [Installation](#installation).
 
 - **Local.** Images never leave your computer. No account, no API key, no telemetry.
-- **No training, no language model.** One small pretrained vision model computes image embeddings. Only
-  the optional automatic filter trains something: a small linear classifier, on your computer.
-- **A person decides.** VisionRigor puts images in a useful order for review. It does not prove
-  that a label is right or wrong, and it never changes your dataset.
+- **Small.** One pretrained vision model computes image embeddings. No GPU is required.
+- **A person decides.** The order shows where to look first. It does not prove that a label is right or wrong,
+  and VisionRigor never changes your dataset.
 
-> Alpha version. File formats and options may still change.
+> VisionRigor is in early development. Commands and file formats may still change.
 
-## Use cases
+## Which command for what
 
-- Check a dataset before training on it, and spend a limited review time where it matters most.
-- Find out why a class performs badly: wrong labels, unclear pictures, or classes that look alike.
-- Check that a test split contains no copies of training images.
-- Measure, with a blind comparison, whether the ranking is useful for your data at all.
+| | [`audit`](#quick-start) | [`filter`](#automatic-filtering-optional) | [`compare`](#copies-in-train-and-test) |
+|---|---|---|---|
+| Question | Which images should a person look at first? | How can a dataset be sorted that is too large to look through? | Do two splits share images? |
+| How | measures how well each image fits its class. Nothing is trained | also trains a small linear classifier on the embeddings. It judges only images it was not trained on, or uses separate reference data | compares files, pixels and embeddings |
+| Result | a ranking and a review page | lists: keep, possible mislabel, unsure, and the most suspicious ones | pairs of copies and very similar images |
+| Keep in mind | unusual does not mean wrong | it also removes correct but difficult images | very similar does not mean copied |
+
+Start with `audit`. Results on public datasets, also compared with Cleanlab, are in
+[docs/benchmarks.md](docs/benchmarks.md). Which ranking works best depends on the dataset.
 
 ## Installation
 
@@ -50,11 +77,13 @@ extra, you can still evaluate annotations and compare splits with `--no-embeddin
 The first audit needs the model weights (88 MB from Hugging Face). They are only downloaded if you
 allow it with `--download-model`. After that everything works offline.
 
-VisionRigor is developed and tested on macOS with Apple silicon. Linux and Windows are not tested yet.
+**Platforms.** VisionRigor is developed on macOS with Apple silicon, and only there it was used with the real
+embedding model. The automatic tests also run on Linux and Windows, with a stand-in for the model. NVIDIA GPUs
+(`--device cuda`) are not tested. If a GPU is missing or fails, the CPU is used.
 
 ## Quick start
 
-Try it on drawn shapes with planted mistakes:
+The demo dataset comes with the truth about its planted mistakes, so all steps can be tried:
 
 ```bash
 visionrigor demo demo_data
@@ -265,7 +294,8 @@ relabelled. The same data and settings give the same lists.
 
 Neither is best everywhere. On public datasets with labels checked by people, `combined` found more wrong
 labels among food photos from the web (Food-101N) with a budget of 2% or more, and `classifier` found
-more in the ImageNet validation set. The decisions are the same with both.
+more in the ImageNet validation set, see [docs/benchmarks.md](docs/benchmarks.md). The decisions are the same
+with both.
 
 `--set-aside PERCENT` is a budget for review or exclusion. That share of the images, first in
 the chosen order, is also written to `filter_set_aside.csv`, whatever their decision. You choose how many
@@ -359,14 +389,18 @@ pytest -m integration           # with the real embedding model, if it is on thi
 python -m build && python scripts/check_privacy.py --dist dist/*
 ```
 
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to help, [SECURITY.md](SECURITY.md) how to report a vulnerability,
+and [CHANGELOG.md](CHANGELOG.md) what has changed. `scripts/make_screenshot.py` takes the picture at the top again.
+
 ```
 src/visionrigor/    audit, review, evaluate, compare, filter, demo. vlm/ is the experimental part
 tests/              fast tests with generated images
-scripts/            repository checks
-docs/               formats, dependencies, vision-language benchmark
+scripts/            privacy check, screenshot of the review page
+benchmarks/         repeats the comparison on public datasets
+docs/               benchmarks, formats, dependencies, vision-language benchmark
 ```
 
-Please do not add pictures or results of real datasets to the repository or to an issue.
+Please do not add pictures or results of real datasets to the repository, or to an issue.
 
 ## License
 

@@ -57,7 +57,7 @@ def test_audit_of_an_experiment_uses_stored_answers_only(finished, shapes, tmp_p
     assert {p: p.read_bytes() for p in before} == before and len(client.calls) == calls
 
     def table(name):
-        with open(output / name, newline="") as handle:
+        with open(output / name, newline="", encoding="utf-8") as handle:
             return list(csv.DictReader(handle))
 
     everything = [r for r in table("filtering.csv") if r["budget"] == "0.3"]
@@ -68,10 +68,10 @@ def test_audit_of_an_experiment_uses_stored_answers_only(finished, shapes, tmp_p
         assert int(row["passed_and_caught_by_first_model"]) <= min(int(row["wrong_names_passed"]), int(row["caught_by_first_model_alone"]))
     assert len(table("vlm_strategies.csv")) == 8 and len(table("corruption.csv")) == 104
     assert [r["pair_id"] for r in table("known_examples.csv")] == ["p00001"]
-    summary = (output / "summary.md").read_text()
+    summary = (output / "summary.md").read_text(encoding="utf-8")
     for heading in ("Strategies on stored answers", "Filtering before", "Synthetic wrong names", "Known examples", "Synthetic label corruption"):
         assert heading in summary
-    page = json.loads((output / "review.html").read_text().split('type="application/json">')[1].split("</script>")[0])
+    page = json.loads((output / "review.html").read_text(encoding="utf-8").split('type="application/json">')[1].split("</script>")[0])
     assert all(len(item["vlm"]) == 3 for item in page["items"])
 
 

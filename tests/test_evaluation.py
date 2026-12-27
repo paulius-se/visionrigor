@@ -17,7 +17,7 @@ def evaluate(directory, tmp_path, notes, *extra, name="notes.csv"):
     an.write(tmp_path / name, notes)
     assert ev.main([str(directory), "--annotations", str(tmp_path / name), *extra]) == 0
     folder = directory / "evaluation"
-    return json.loads((folder / "evaluation.json").read_text()), (folder / "evaluation.md").read_text()
+    return json.loads((folder / "evaluation.json").read_text(encoding="utf-8")), (folder / "evaluation.md").read_text(encoding="utf-8")
 
 
 def test_statistics_match_published_values():

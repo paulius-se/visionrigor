@@ -24,10 +24,10 @@ from visionrigor import __version__, corruption
 from visionrigor import consistency as cs
 from visionrigor import dataset as ds
 from visionrigor import duplicates as dup
-from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, EmbeddingError, extract, peak_memory
+from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, EmbeddingError, extract, peak_memory_mb
 from visionrigor.review import write_review
 from visionrigor.runs import KIND, NEIGHBOURS, SCORES, Run
-from visionrigor.text import duration, next_directory, share, table, write_csv, write_json
+from visionrigor.text import duration, megabytes, next_directory, share, table, write_csv, write_json
 
 TOP_SHARES = (0.01, 0.02, 0.05, 0.10)
 SCALES = (1_000, 10_000, 50_000, 100_000)
@@ -225,12 +225,12 @@ def build_summary(source: Source, data: dict, config: dict) -> str:
     if data.get("extraction"):
         r = data["extraction"]
         out += [f"Extraction in this run: {r['images']} images at {r['images_per_s']} images/s on {r['device']}, batch size {r['batch_size']}. "
-                f"GPU memory {r['gpu_memory_mb'] or 'n/a'} MB.", ""]  # fmt: skip
+                f"GPU memory: {megabytes(r['gpu_memory_mb'])}.", ""]  # fmt: skip
     if data.get("projection"):
         out += ["Neighbour searches grow quadratically, everything else linearly. Extrapolated, not measured:", ""]
         out += table(["Images", "Neighbour searches", "Scores and ranking"], [[f"{p['images']:,}", duration(p["neighbours_s"]), duration(p["ranking_s"])] for p in data["projection"]])
-    if config.get("total_s"):
-        out += [f"Total: {duration(config['total_s'])}, peak process memory {config['peak_process_memory_mb']} MB, "
+    if config.get("total_s") is not None:
+        out += [f"Total: {duration(config['total_s'])}, peak process memory: {megabytes(config['peak_process_memory_mb'])}, "
                 f"cache {config.get('cache_mb', 0)} MB for {config.get('cached_images', 0)} images.", ""]  # fmt: skip
     if data["notes"]:
         out += ["## Notes", ""] + [f"- {note}" for note in data["notes"]] + [""]
@@ -347,7 +347,7 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
 
     def finish(complete: bool) -> int:
         total = round(time.perf_counter() - began, 1)
-        config.update(complete=complete, timings_s=timings, total_s=total, peak_process_memory_mb=round(peak_memory() / 1e6))
+        config.update(complete=complete, timings_s=timings, total_s=total, peak_process_memory_mb=peak_memory_mb())
         if data.get("extraction"):
             config["extraction"] = data["extraction"]
         write_json(directory / "config.json", config)
@@ -412,7 +412,7 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
         check()
         same, other = cs.references(X, source.labels)
         short = lambda found: [[[j, round(s, 3)] for j, s in line] for line in found]
-        (directory / NEIGHBOURS).write_text(json.dumps({"same_class": short(same), "other_class": short(other)}, separators=(",", ":")))
+        (directory / NEIGHBOURS).write_text(json.dumps({"same_class": short(same), "other_class": short(other)}, separators=(",", ":")), encoding="utf-8")
         lap("Similar images for the review page")
         write_review(Run(directory), directory / "review.html", top_k=args.top_k, per_class=args.per_class, annotations=args.annotations)
         lap("Review page")

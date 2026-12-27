@@ -14,6 +14,7 @@ This is a safety net with simple rules. It cannot recognise every private detail
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import subprocess
 import sys
@@ -36,6 +37,9 @@ FORBIDDEN_FILES = [
     (r"(^|/)\.DS_Store$", "system file with folder names"),
 ]
 ALLOWED_FILES = {"src/visionrigor/templates/review.html", "visionrigor/templates/review.html", "results/.gitkeep"}
+# The only pictures that may be published. A person looked at exactly this content, made by
+# scripts/make_screenshot.py from the synthetic demo. Any other content or name is reported.
+APPROVED_PICTURES = {"7709521eb960ef0dde4eb81b6099d1da40a561b2f6d8f32432e85693d30203d3": "docs/assets/review-demo.png"}
 
 CONTENT = [
     (r"(?<![\w.])/(?:Users|home)/(?!(?:you|user|name|me|runner)\b)[\w.-]+", "path in a home directory"),
@@ -68,6 +72,8 @@ def load_terms(path: Path) -> list[tuple[str, str]]:
 
 def check(name: str, data: bytes, rules: list[tuple[str, str]]) -> list[str]:
     """Findings for one file. Names the place, does not repeat the private value."""
+    if name in APPROVED_PICTURES.values() and APPROVED_PICTURES.get(hashlib.sha256(data).hexdigest()) == name:
+        return []
     found = []
     if name not in ALLOWED_FILES:
         folders = name.lower().split("/")[:-1]

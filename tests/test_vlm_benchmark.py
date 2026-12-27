@@ -130,7 +130,7 @@ def test_resume_runs_only_what_is_missing(experiment):
         bm.run_experiment(directory, client)
     assert len(inferences(directory)) == 5
     assert client.unloaded[-1] == MODEL["name"]
-    with open(directory / "predictions.jsonl", "a") as handle:
+    with open(directory / "predictions.jsonl", "a", encoding="utf-8") as handle:
         handle.write('{"record_type": "infer')  # crash in the middle of a write
 
     second = FakeClient(lambda prompt, image: MATCH)
@@ -399,6 +399,6 @@ def test_resume_refuses_new_settings(tmp_path):
 
 def test_config_does_not_store_ground_truth_and_is_valid_json(experiment):
     directory = experiment(FakeClient(None))
-    config = json.loads((directory / "config.json").read_text())
+    config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
     assert config["inference"]["options"]["num_predict"] == 64 and config["inference"]["think"] is False
     assert "ground_truth" not in json.dumps(config)

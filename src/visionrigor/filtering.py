@@ -29,7 +29,7 @@ from visionrigor import consistency as cs
 from visionrigor import dataset as ds
 from visionrigor import duplicates as dup
 from visionrigor.audit import Source, add_embedding_options, check_embedding_options, positions, prepare_output, release_if_model_fails
-from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, EmbeddingError, extract, peak_memory
+from visionrigor.embeddings import MODEL, DinoEncoder, EmbeddingCache, EmbeddingError, extract, peak_memory_mb
 from visionrigor.text import duration, next_directory, percent, share, table, write_csv, write_json
 
 KIND = "automatic_filter"
@@ -399,7 +399,7 @@ def run(args: argparse.Namespace, make_encoder=None) -> int:
     count = Counter(r["decision"] for r in rows)
     config |= {"complete": True, "images": len(rows), "reference_images": len(reference.pairs) if reference else None, "copies_left_out": len(left_out),
                "decisions": {d: count[d] for d in DECISIONS}, "set_aside": len(aside), "timings_s": timings, "total_s": round(time.perf_counter() - began, 1),
-               "peak_process_memory_mb": round(peak_memory() / 1e6)}  # fmt: skip
+               "peak_process_memory_mb": peak_memory_mb()}  # fmt: skip
     write_json(directory / "config.json", config)
     (directory / "summary.md").write_text(build_summary(config, rows, classes, list(left_out.values()), notes), encoding="utf-8")
 

@@ -32,7 +32,7 @@ def test_the_repository_is_clean():
 )
 def test_private_content_is_found(tmp_path, name, text, expected):
     terms = tmp_path / "terms.txt"
-    terms.write_text("# names\nacme\n")
+    terms.write_text("# names\nacme\n", encoding="utf-8")
     found = cp.check(name, text.encode(), cp.load_terms(terms))
     assert any(expected in f for f in found), found
     assert not any("ACME" in f or "someone" in f for f in found)  # findings do not repeat private values
@@ -40,18 +40,27 @@ def test_private_content_is_found(tmp_path, name, text, expected):
 
 def test_ordinary_code_is_not_reported(tmp_path):
     terms = tmp_path / "terms.txt"
-    terms.write_text("acme\n")
+    terms.write_text("acme\n", encoding="utf-8")
     text = "path = '/home/user/data'\nmail = 'someone@example.com'\nacmeism = 1\nx = '/Users/" + "real/x'  # privacy-check: ok\n"
     assert cp.check("src/visionrigor/templates/review.html", text.encode(), cp.load_terms(terms)) == []
+
+
+def test_only_the_approved_picture_passes():
+    name = "docs/assets/review-demo.png"
+    assert set(cp.APPROVED_PICTURES.values()) == {name}
+    assert "image file" in cp.check(name, b"\x89PNG other content\0", [])[0]
+    if (cp.ROOT / name).exists():  # not in the packages
+        data = (cp.ROOT / name).read_bytes()
+        assert cp.check(name, data, []) == [] and cp.check("docs/assets/other.png", data, []) != []
 
 
 def test_staged_versions_and_history_are_checked(tmp_path, monkeypatch, capsys):
     git = lambda *a: subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=T", "-c", "user.email=t@example.com", *a], check=True, capture_output=True)
     git("init", "-q")
     file = tmp_path / "a.txt"
-    file.write_text("/Users/" + "someone/x")
+    file.write_text("/Users/" + "someone/x", encoding="utf-8")
     git("add", "a.txt")
-    file.write_text("clean")  # only the staged version is private
+    file.write_text("clean", encoding="utf-8")  # only the staged version is private
     monkeypatch.setattr(cp, "ROOT", tmp_path)
     assert cp.main([]) == 1 and "a.txt:1: path in a home directory" in capsys.readouterr().out
     git("commit", "-qm", "one")
